@@ -147,6 +147,22 @@ describe('OpenAiCompatibleModelAdapter · 成功响应', () => {
     await adapter.generate(request());
     expect((fetchImpl.mock.calls[0] as [string])[0]).toBe('https://llm.example.com/api/chat/completions');
   });
+
+  it('API_URL 已以 /v1 结尾时只补 /chat/completions，不重复版本段', async () => {
+    // The real-vendor shape: operators paste the base URL their SDK documents,
+    // which almost always ends in /v1. Appending the full default path here
+    // produced /v1/v1/chat/completions and a 404 that looked like a network
+    // failure (`provider_error`, retries=0) in the audit row.
+    for (const apiUrl of ['https://llm.example.com/v1', 'https://llm.example.com/v1/']) {
+      const fetchImpl = vi.fn().mockResolvedValue(completion());
+      const adapter = new OpenAiCompatibleModelAdapter({
+        config: config({ apiUrl }),
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+      });
+      await adapter.generate(request());
+      expect((fetchImpl.mock.calls[0] as [string])[0]).toBe('https://llm.example.com/v1/chat/completions');
+    }
+  });
 });
 
 describe('OpenAiCompatibleModelAdapter · 故障与重试', () => {

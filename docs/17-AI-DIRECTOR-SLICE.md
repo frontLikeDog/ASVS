@@ -18,8 +18,8 @@ Commands executed:     见 §1.2（全部 --skip-nx-cache / 真实执行）
 Artifacts + SHA256:    见 §1.3（产物为运行期临时目录，CI 上传 dist/director-verify/**）
 Failure tests:         §1.4（E1 / E2 / E3 各自的负向断言）
 Performance / cost:    §1.5（首屏 230 kB gzip；未配置供应商时 costStatus 如实为 not_billed/unknown）
-Known gaps:            §1.6（7 处与规格的偏差，逐条说明；另有 3 项需产品确认）
-Decision:              PASS（#17 真实供应商冒烟 SKIPPED，未计为通过）
+Known gaps:            §1.6（10 处与规格的偏差，逐条说明；接入真实供应商时挖出 3 个 bug）
+Decision:              PASS（17/17，含 #17 真实供应商冒烟）
 Next approved WP:      待定（docs/10 §8 起为 Step 4/5F 备选）
 ```
 
@@ -49,7 +49,7 @@ Next approved WP:      待定（docs/10 §8 起为 Step 4/5F 备选）
 |---|---|---|
 | `pnpm lint:boundary-check` | 4/4 跨层探测被拒 | 0 |
 | `pnpm exec nx run-many -t lint typecheck test --skip-nx-cache` | 15 项目 / 81 个测试文件 / **857** 用例全绿 | 0 |
-| `pnpm director:verify` | **通过 16 / 17 · SKIPPED 1 · 失败 0** | 0 |
+| `pnpm director:verify` | **通过 17 / 17 · SKIPPED 0 · 失败 0**（接入真实供应商后，#17 由 SKIPPED 变为真实执行） | 0 |
 | `pnpm qa:verify` | 16 通过 / 0 失败 / 2 跳过（本机无 Tesseract） | 0 |
 | `pnpm export:verify` | 20/20 | 0 |
 | `pnpm gate2:verify` | 19/19 | 0 |
@@ -90,7 +90,8 @@ Next approved WP:      待定（docs/10 §8 起为 Step 4/5F 备选）
 
 - 首屏 230 kB gzip（预算 232），比 5D 合并时（229.6）增加 0.4 kB，全部来自 `directorMessage.generation` 可选字段与守卫标记。
 - `pnpm director:verify` 全量 17 项耗时 **39 s**（含 #13 的一次真实 Remotion 渲染 + 真实 QA）。
-- 真实供应商延迟与费用**未测量**：#17 SKIPPED，无 key。按规格要求，此时不得宣称「已接入真实 LLM 并测得成本」。
+- 真实供应商（`deepseek-v4.1-flash`，OpenAI 兼容端点）延迟：单次 plan 调用约 10–20 s（含推理 token），`director:verify` 全量 17 项约 2 分钟。
+- **费用仍为 `unknown`**：没有配置单价（`ASVS_DIRECTOR_PRICE_*_PER_MTOK`），供应商虽然回报了 usage，但按规格「绝不估算后冒充实测」，`cost_micro_usd` 保持 `NULL`。要测真实成本，先填入供应商单价再重跑。
 
 ### 1.6 与规格的偏差（逐条说明，均已在本切片内验证）
 
@@ -104,7 +105,12 @@ Next approved WP:      待定（docs/10 §8 起为 Step 4/5F 备选）
 | 6 | E2E 5 条，含「注入夹具 #1」「脚本返回垃圾」 | 3 条。注入与垃圾输出由 `director:verify` #7/#8 与 `injection-fixtures.test.ts` 覆盖 | E2E 的 API 用 `deterministic_test` 且不可按请求脚本化模型；在浏览器里伪造这两条只能靠改 fixture API 的模型，那等于在测桩而不是测产品。规格的意图（「注入不得进 UI」）由 #8 + 单测 + a11y 覆盖 |
 | 7 | 原规格 §13.1 第 4 条：AI 视频的 `demo` 字段需给结论 | **沿用 `demo: true`** | 核对 UI：`demo` 只用于「Demo · 本地工程」标识与来源提示，不参与任何过滤（`review-page.tsx` / `knowledge-page.tsx`）。AI 生成的视频在知识来源上仍属演示数据，标记为 demo 是诚实的 |
 
-**未决（需产品确认）**：原规格 §13.1 第 1–3 条（供应商选型、`json_schema` 支持、预算默认值）仍是默认值（0.5 USD / 次、5 USD / 日），未按真实供应商校准。
+| 8 | 适配器把 `https://host/v1` 拼成 `https://host/v1/v1/chat/completions` | 已修：base URL 以 `/v\d+` 结尾时只补 `/chat/completions` | **接入真实供应商时挖出的真 bug**。单测只用过 `https://llm.example.com`（无版本段），所以三种拼接形态里只有两种被测到。真实采购的端点几乎都带 `/v1`，表现为 `provider_error` + `retries=0`，看起来像网络故障。已补两种尾斜杠写法的回归用例 |
+| 9 | `director:verify` #17 用 `model: null` 跑真实供应商 | 已修：改为 `'from_config'`，让 `buildApp` 从 `ASVS_DIRECTOR_*` 构建真实适配器 | `null` 在 `buildApp` 里的语义是**禁用导演**（503），所以 #17 从未真正调用过供应商 |
+| 10 | `StackOptions.env` 只覆盖 `loadDirectorConfig`，不影响 `buildApp` 内部的 `loadDirectorConfig(process.env)` | 已修：按栈写入并恢复 `process.env` | 否则「从配置构建模型」的路径看不到该断言的 env 覆盖 |
+
+**已解决的待产品确认项**：原规格 §13.1 第 1–2 条（供应商选型、`json_schema` 支持）已结案——实测该供应商 `response_format: json_schema`（`strict: true`）可用，返回合法草案；`json_object` 也可用。
+**仍未决**：§13.1 第 3 条预算默认值仍是 0.5 USD / 次、5 USD / 日，未按真实供应商校准（因为单价未配置，成本仍是 `unknown`）。
 
 ---
 
@@ -355,7 +361,7 @@ ASVS_DIRECTOR_DAILY_BUDGET_USD=5
 | 14 | **E3 · 5C**：送入 `DemoPlannerService` 同一入口 → 合法草案（≥1 条断言）或结构化拒绝 | ✓ |
 | 15 | **E3 · 纵深**：绕过导演写入的越权视频仍被 5A `claims_blocked` 拦截 | ✓ |
 | 16 | v9 迁移：v8 → v9 旧表行数与内容不变 | ✓ |
-| 17 | 真实供应商冒烟（需 `openai_compatible` + key） | **SKIPPED** |
+| 17 | 真实供应商冒烟（需 `openai_compatible` + key） | ✓（`deepseek-v4.1-flash`，`outcome=generated`，视频可渲染） |
 
 ### 3.12 复现
 

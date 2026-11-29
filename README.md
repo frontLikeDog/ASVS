@@ -227,7 +227,7 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 | 能力 | 当前实现 |
 | --- | --- |
 | 演示项目来源同步 / 未配置凭证降级 | 内置 `demo: true` 演示项目（如 `Lumen Analytics`）与无源码 AC-08 文档入门仍使用本地确定性模拟；未在 `apps/api/.env.local` 配置 GitHub App 凭证时，真实接入诚实提示 503，绝不伪造已连接状态 |
-| AI 模型调用 / Mastra / Agent 运行时 | **仅 AI 导演**会调用外部模型（OpenAI 兼容接口，凭证只放 `.env.local` 或进程环境，绝不入库）。未配置 `ASVS_DIRECTOR_PROVIDER=openai_compatible` 时完全不发请求，路由 503 且前端标注「AI 导演未配置」。其余能力仍是确定性规则：PR 分类、Demo Planner、QA 门禁、规则草案导演都不调用模型。不引入 Mastra / LangChain 等 Agent 框架，模型**没有任何工具** |
+| AI 模型调用 / Mastra / Agent 运行时 | **仅 AI 导演**会调用外部模型（OpenAI 兼容接口，凭证只放 `.env.local` 或进程环境，绝不入库）。未配置 `ASVS_DIRECTOR_PROVIDER=openai_compatible` 时完全不发请求，路由 503 且前端标注「AI 导演未配置」。已实测 `response_format: json_schema`（`strict`）可用，`deepseek-v4.1-flash` 能产出通过校验的可渲染分镜。其余能力仍是确定性规则：PR 分类、Demo Planner、QA 门禁、规则草案导演都不调用模型。不引入 Mastra / LangChain 等 Agent 框架，模型**没有任何工具** |
 | Web UI 内的录屏 / 生产执行 | 生产监控的「模拟 DAG」仍是浏览器内模拟，不启动浏览器或录制；服务端模式走真实的 SQLite 队列 + 子进程渲染，但只有 5 个编排步骤（不含录屏步骤）；真实录屏只能通过 CLI `pnpm capture:demo` 触发 |
 | 配音 / TTS（浏览器内） | 浏览器预览与 Web 内导出仍只有文本与时间轴，不播放或生成音频；**服务端模式**已能合成旁白并产出带 AAC 音轨的 MP4。离线确定性测试音色（`ASVS_TTS_PROVIDER=deterministic_test`）明确标注 `测试合成音轨 · 非真人配音`；未配置 TTS 时服务端 fail-closed（503），绝不静默降级为无声 |
 | Web 内 FFmpeg / Remotion / 服务端渲染 | Web UI 只发起任务与展示产物，Worker 在服务端；CLI `workers/render-worker` 与 `apps/api` 编排器均已能真实渲染（见 §7、docs/11、docs/13） |
@@ -253,7 +253,7 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 | --- | --- |
 | 单元 / 集成测试 | **81 个文件 / 857 用例**全绿（15 个项目） |
 | E2E | **57 passed** |
-| AI Director | `pnpm director:verify` **16 通过 / 1 SKIPPED / 0 失败**（#17 无 key） |
+| AI Director | `pnpm director:verify` **17/17**（本机接入真实供应商；CI 中 #17 为 SKIPPED） |
 | 配音与交付（5B） | `pnpm export:verify` 20/20 |
 | Gate 2（5C） | `pnpm gate2:verify` 19/19 |
 | 独立 QA 与隐私（5D） | `pnpm qa:verify` 16 通过 / 2 跳过（本机无 Tesseract） |
@@ -445,7 +445,7 @@ pnpm build
 17. **工作区备份不含媒体**：导出只有元数据；`Asset.media` 是相对路径，跨设备恢复后 MP4 / 截图可能缺失，需另行拷贝。
 18. **导入会整体替换**：不做实体级合并；导入前会迁移与 Schema 校验，但成功后当前工作区与撤销历史被覆盖。
 19. **服务端编排仍为单实例**：租约以「其他实例即孤儿」回收，适配单 API 进程 + 单 SQLite 文件；多实例部署前需要真正的租约表或 PostgreSQL。服务端模式仅监听本机，无鉴权。
-20. **AI 导演的真实供应商链路未经验证**：完整链路（适配器、修复循环、预算、审计、下游消费）都已用脚本化模型与 `deterministic_test` 跑通，但**没有向任何真实供应商发过请求**——`pnpm director:verify` #17 在本机与 CI 都是 SKIPPED。接入 key 后必须重跑一次 `pnpm director:verify`，才能宣称支持某家模型；在此之前不知道真实修复率、p95 延迟与实测成本。
+20. **AI 导演只验证过一个真实供应商**：`pnpm director:verify` 17/17 已对一个 OpenAI 兼容端点（`deepseek-v4.1-flash`）真实跑通，但只此一家；换供应商前要重跑 #17。**成本仍是 `unknown`**——单价未配置，供应商虽回报 usage，但按规格不估算。CI 中 #17 仍为 SKIPPED（无密钥），fork PR 永不接触真实密钥。
 21. **谁能改工作区仍未解决**：本机 API 没有登录（见第 15 条），客户端可以 `PUT /v1/workspaces/:id` 改写 Claim 本身。AI 导演只从服务端 SQLite 取事实、不信请求体也不信模型，因此不会**扩大**这一边界；但它不解决「谁能改工作区」，要随 ADR-006 的登录 / 多租户一起处理。
 
 ---

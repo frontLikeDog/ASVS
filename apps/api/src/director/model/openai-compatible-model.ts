@@ -242,9 +242,19 @@ export class OpenAiCompatibleModelAdapter implements ModelPort {
     };
   }
 
+  /**
+   * Accepts all three base-URL shapes operators actually paste:
+   *   https://host              → https://host/v1/chat/completions
+   *   https://host/v1           → https://host/v1/chat/completions
+   *   https://host/v1/chat/completions → unchanged
+   * A provider endpoint commonly ends in `/v1`, and appending the full default
+   * path produced `/v1/v1/chat/completions` (a 404 against a real vendor).
+   */
   private endpoint(): string {
     const base = this.config.apiUrl!.replace(/\/+$/, '');
-    return base.endsWith('/chat/completions') ? base : `${base}${DEFAULT_PATH}`;
+    if (base.endsWith('/chat/completions')) return base;
+    if (/\/v\d+$/.test(base)) return `${base}/chat/completions`;
+    return `${base}${DEFAULT_PATH}`;
   }
 
   private async post(

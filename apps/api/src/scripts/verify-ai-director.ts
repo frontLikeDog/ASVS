@@ -11,17 +11,10 @@ import {
   videoProjectSchema,
   type StudioSnapshot,
 } from '@asvs/domain';
-import {
-  ModelProviderError,
-  type ModelPort,
-  type QaRuntimeConfig,
-  type SpeechRuntimeConfig,
-} from '@asvs/ports';
+import type { ModelPort, QaRuntimeConfig, SpeechRuntimeConfig } from '@asvs/ports';
 import { buildApp, type BuiltApp } from '../app';
-import { loadQaConfig } from '../config';
-import { loadDirectorConfig } from '../config';
+import { loadDirectorConfig, loadQaConfig } from '../config';
 import type { DirectorRuntimeConfig } from '../director/types';
-import { DirectorGenerationStore } from '../db/director-generation-store';
 import { ScriptedModel, draftFromFacts } from '../director/testing/scripted-model';
 import { extractFactsPayload } from '../director/model/deterministic-test-model';
 import {
@@ -132,8 +125,18 @@ function overclaimViolations(
 // ── Stack ───────────────────────────────────────────────────────────────────
 
 interface StackOptions {
-  model?: ModelPort | null;
-  /** Extra `ASVS_DIRECTOR_*` values, merged over the deterministic defaults. */
+  /**
+   * `undefined` → the scripted double (the default for every assertion).
+   * A port → use it. `'from_config'` → let `buildApp` build the adapter from
+   * `directorConfig`, which is what a real-provider smoke needs; `null` would
+   * *disable* the director (routes answer 503), not exercise a real model.
+   */
+  model?: ModelPort | null | 'from_config';
+  /**
+   * Extra `ASVS_DIRECTOR_*` values. They override the scripted defaults and are
+   * also written into `process.env` for the duration of this stack, so a model
+   * built from config sees them through `loadDirectorConfig(process.env)`.
+   */
   env?: NodeJS.ProcessEnv;
   directorConfig?: DirectorRuntimeConfig;
   /**
@@ -165,6 +168,17 @@ const DEFAULT_ENV: NodeJS.ProcessEnv = {
 };
 
 async function openStack(dbPath: string, artifactDir: string, options: StackOptions = {}): Promise<Stack> {
+  // Per-stack env overrides are written to `process.env` (and restored after)
+  // so both `loadDirectorConfig` here and `buildApp`'s own `loadDirectorConfig`
+  // see the same values, including for a model built from config. Without the
+  // restore, #11's zero-budget env would leak into every later assertion.
+  const overrides = options.env ?? {};
+  const previous = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(overrides)) {
+    previous.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
   const built = await buildApp({
     dbPath,
     artifactDir,
@@ -173,10 +187,20 @@ async function openStack(dbPath: string, artifactDir: string, options: StackOpti
     // `speechConfig`; `null` would disable narration outright.
     ...(options.speechConfig ? {} : { speechService: null }),
     captureExecutor: null,
-    directorModel: options.model === undefined ? new ScriptedModel() : options.model,
-    directorConfig: options.directorConfig ?? loadDirectorConfig({ ...DEFAULT_ENV, ...options.env }),
+    directorModel:
+      options.model === undefined
+        ? new ScriptedModel()
+        : options.model === 'from_config'
+          ? undefined
+          : options.model,
+    directorConfig: options.directorConfig ?? loadDirectorConfig({ ...DEFAULT_ENV, ...overrides }),
     ...(options.speechConfig ? { speechConfig: options.speechConfig } : {}),
     ...(options.qaConfig ? { qaConfig: options.qaConfig } : {}),
+  }).finally(() => {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   });
   const app = built.app;
   const revision = async (): Promise<number> => {
@@ -1067,6 +1091,27 @@ async function assertionMigration(tempRoot: string): Promise<void> {
   }
 }
 
+/**
+ * The failure taxonomy (`provider_unavailable`) says *a* transport retry was
+ * exhausted, not *why*. The audit row keeps the per-attempt code — surface it
+ * in the assertion detail so a real-vendor failure is diagnosable from the
+ * console without reading the SQLite file. Never includes the key or the body.
+ */
+function auditHint(built: BuiltApp): string {
+  const rows = (
+    built.db as unknown as { prepare(sql: string): { all(...params: unknown[]): unknown[] } }
+  )
+    .prepare(
+      `SELECT * FROM director_generations WHERE workspace_id = ? ORDER BY created_at DESC LIMIT 1`,
+    )
+    .all(WORKSPACE_ID) as Array<{ attempts_json: string; transport_retries: number; attempts: number }>;
+  const latest = rows[0];
+  if (!latest) return ' 审计=无行';
+  const attempts = JSON.parse(latest.attempts_json) as Array<{ errorCode?: string }>;
+  const codes = [...new Set(attempts.map((attempt) => attempt.errorCode).filter(Boolean))];
+  return ` 痕迹=${codes.join(',') || 'n/a'} retries=${latest.transport_retries} attempts=${latest.attempts}`;
+}
+
 // ── #17: the real provider smoke ───────────────────────────────────────────
 
 async function assertionRealProvider(tempRoot: string): Promise<void> {
@@ -1084,13 +1129,32 @@ async function assertionRealProvider(tempRoot: string): Promise<void> {
   // Never echo the key, and never write it anywhere.
   const config = loadDirectorConfig(process.env);
   const workspace = snapshot();
-  await withStack(tempRoot, 'real', workspace, { model: null, directorConfig: config }, async (stack) => {
-    const { status, body } = await stack.plan('idem-17-real');
-    const generation = body.generation as {
+  // `'from_config'`, not `null`: `null` disables the director and would have
+  // made this assertion pass against a 503 — a fake smoke. It must build the
+  // real OpenAI-compatible adapter from `ASVS_DIRECTOR_*`.
+  await withStack(
+    tempRoot,
+    'real',
+    workspace,
+    { model: 'from_config', directorConfig: config },
+    async (stack) => {
+    const response = await stack.plan('idem-17-real');
+    const status = response.status;
+    const body = response.body;
+    // A transport/provider failure returns a 200 with `fallback_required` and no
+    // `video`; reading `body.generation.*` blindly crashed the script before.
+    const generation = (body.generation ?? {
+      outcome: 'missing_generation',
+      provider: 'unknown',
+      costStatus: 'unknown',
+      synthetic: true,
+      fallbackReason: body.error?.code ?? 'no_generation',
+    }) as {
       outcome: string;
       provider: string;
       costStatus: string;
       synthetic: boolean;
+      fallbackReason?: string;
     };
     let valid = false;
     if (body.video) {
@@ -1115,9 +1179,12 @@ async function assertionRealProvider(tempRoot: string): Promise<void> {
         generation.outcome !== 'fallback_required' &&
         generation.synthetic === false &&
         valid,
-      `http=${status} provider=${generation.provider} outcome=${generation.outcome} cost=${generation.costStatus} 视频可渲染=${valid}`,
+      `http=${status} provider=${generation.provider} outcome=${generation.outcome} cost=${generation.costStatus} 视频可渲染=${valid}` +
+        (generation.fallbackReason ? ` 降级原因=${generation.fallbackReason}` : '') +
+        auditHint(stack.built),
     );
-  });
+    },
+  );
 }
 
 // ── main ───────────────────────────────────────────────────────────────────
