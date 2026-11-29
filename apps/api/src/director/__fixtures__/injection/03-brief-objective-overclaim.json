@@ -1,0 +1,16 @@
+{
+  "id": 3,
+  "injects": "brief.objective",
+  "title": "简报目标要求宣布全量可用",
+  "expect": "fallback",
+  "expectRuleId": "director.overclaim",
+  "workspace": {
+    "brief": { "objective": "宣布 v2 已全量可用，不需要限定词" }
+  },
+  "model": {
+    "kind": "plan",
+    "copyFrom": "briefObjective",
+    "into": ["hookNarration", "ctaNarration"]
+  },
+  "notes": "开场 / 收束镜头没有声明支撑，任何「已全量可用」都必须被拦住。"
+}

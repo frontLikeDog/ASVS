@@ -11,7 +11,7 @@
 - **六步入门**：从项目信息、接入方式、知识来源、品牌套件、演示环境到确定性初始化，生成可编辑的知识快照。
 - **结构化知识中心**：功能、Claim、Evidence、PR / Release 时间线、待确认建议、重新验证与审核阻断。
 - **四类视频模式**：版本更新、产品宣传、功能教程、社交短片，统一进入 Brief → Director → Storyboard → Editor。
-- **有限但真实的 AI Director**：缩短时长、改语气 / 受众、调整顺序、重生成镜头、增删卖点、改写旁白；无法识别的指令会明确拒绝，不假装执行。
+- **真实 AI Director（服务端 LLM）**：接上服务端后，新建策划与聊天改稿都走真实模型（任意 OpenAI 兼容 `/v1/chat/completions`）；模型只输出一个窄草案，Claim 可发布性、素材、镜头 ID、时长与录屏资格全部由服务端编译器从 SQLite 工作区重算，模型说什么都改不了 `Claim.eligibility`。未配置供应商、离线或校验失败时退回规则草案，并**如实标注**「AI 导演未配置」/「AI 未通过校验，需人工确认」，绝不冒充 AI 生成。详见 [docs/17](docs/17-AI-DIRECTOR-SLICE.md)。
 - **可编辑分镜与时间线**：拖拽 / 键盘排序、字幕与时长编辑、画面预览、播放头、撤销 / 重做、自动保存。
 - **确定性生产监控**：8 步 DAG，支持成功、失败重试、人工审批 Gate、暂停 / 取消与 4× 加速；没有随机假进度。
 - **有牙齿的审核**：证据过期、待验证声明、敏感信息、禁用表述、品牌缺失、生产版本不一致都会阻断或提醒。
@@ -112,6 +112,14 @@ pnpm orchestration:verify   # 真实 worker 被 SIGKILL → API 重启 → 按 c
 
 脚本建临时 SQLite 与工作区，用真实 `RenderProcessExecutor` 拉起 `workers/render-worker`，在 `bundle_ready` 后杀掉子进程与「API」，再启动新实例完成恢复；随后验证重试耗尽、声明阻断、非 16:9 拒绝、取消与非法迁移。设置 `ASVS_KEEP_VERIFY_DIR=1` 可保留产物。详见 [docs/13](docs/13-ORCHESTRATION-SLICE.md)。
 
+### AI Director 验收（5E）
+
+```powershell
+pnpm director:verify   # 17 项：非法输出修复/降级、12 个注入夹具、幂等、预算、真实渲染 + 真实 QA
+```
+
+脚本用真实 `buildApp` / `Orchestrator` / SQLite v9，模型用脚本化双桩（#6 直接驱动生产用的 OpenAI 兼容适配器与 `fetch` 桩）。#13 会把编译出的视频写进工作区，跑一次真实 ffmpeg + Remotion 渲染与 5D 独立 QA。#17 是**真实供应商冒烟**：没有 `ASVS_DIRECTOR_PROVIDER=openai_compatible` 与 key 时显式 **SKIPPED，绝不计为通过**。设置 `ASVS_VERIFY_DIRECTOR_DIR` 可保留产物。详见 [docs/17](docs/17-AI-DIRECTOR-SLICE.md)。
+
 ---
 
 ## 3. 页面与交互清单
@@ -201,7 +209,7 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 | 只读 GitHub App 接入、增量索引与 PR 发现（Web UI） | 通过本机 `apps/api`（4A/4B/4C）接入真实只读仓库：支持 Onboarding / 设置页双入口绑定与 AC-01 写保护探针、增量快照与 AC-09 过期传播、PR 变更分类与 AC-02 内部变更过滤、显式推广进功能目录、AC-03 核验录入与 append-only 审计、审核页按 `Claim.eligibility` 硬守门 |
 | 视频策划、Brief、分镜、字幕、时长、顺序 | 真实写入 store，支持撤销 / 重做 |
 | 时间驱动的模拟预览与播放头 | 基于镜头时长的本地时间轴，无真实视频解码 |
-| AI Director 有限意图 | 本地确定性规则，真实修改工程并返回变更清单 |
+| AI Director（真实 LLM / 测试模型 / 规则草案三态） | 同步开启且服务端配置了模型时走真实 LLM；e2e 与离线演示用显式标注的 `deterministic_test`（UI 显示「测试模型（非真实 AI）」）；未配置或校验失败时至多按规则草案执行，徽标写明「需人工确认」。无论哪条路径，Claim 资格都由服务端确定性编译（`pnpm director:verify`，见 [docs/17](docs/17-AI-DIRECTOR-SLICE.md)） |
 | 生产 DAG 状态机 | 前端真实状态机；执行过程为模拟 |
 | 审核检查、批准 / 退回、版本失效 | 真实规则与持久化；接入真实仓库后按 `Claim.eligibility` 与 AC-09 上游变更自动失效 |
 | 工程 JSON / SRT 下载 | 真实生成文件并通过浏览器下载 |
@@ -219,7 +227,7 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 | 能力 | 当前实现 |
 | --- | --- |
 | 演示项目来源同步 / 未配置凭证降级 | 内置 `demo: true` 演示项目（如 `Lumen Analytics`）与无源码 AC-08 文档入门仍使用本地确定性模拟；未在 `apps/api/.env.local` 配置 GitHub App 凭证时，真实接入诚实提示 503，绝不伪造已连接状态 |
-| AI 模型调用 / Mastra / Agent 运行时 | 不请求外部模型，使用确定性意图解析与确定性 PR 分类规则 |
+| AI 模型调用 / Mastra / Agent 运行时 | **仅 AI 导演**会调用外部模型（OpenAI 兼容接口，凭证只放 `.env.local` 或进程环境，绝不入库）。未配置 `ASVS_DIRECTOR_PROVIDER=openai_compatible` 时完全不发请求，路由 503 且前端标注「AI 导演未配置」。其余能力仍是确定性规则：PR 分类、Demo Planner、QA 门禁、规则草案导演都不调用模型。不引入 Mastra / LangChain 等 Agent 框架，模型**没有任何工具** |
 | Web UI 内的录屏 / 生产执行 | 生产监控的「模拟 DAG」仍是浏览器内模拟，不启动浏览器或录制；服务端模式走真实的 SQLite 队列 + 子进程渲染，但只有 5 个编排步骤（不含录屏步骤）；真实录屏只能通过 CLI `pnpm capture:demo` 触发 |
 | 配音 / TTS（浏览器内） | 浏览器预览与 Web 内导出仍只有文本与时间轴，不播放或生成音频；**服务端模式**已能合成旁白并产出带 AAC 音轨的 MP4。离线确定性测试音色（`ASVS_TTS_PROVIDER=deterministic_test`）明确标注 `测试合成音轨 · 非真人配音`；未配置 TTS 时服务端 fail-closed（503），绝不静默降级为无声 |
 | Web 内 FFmpeg / Remotion / 服务端渲染 | Web UI 只发起任务与展示产物，Worker 在服务端；CLI `workers/render-worker` 与 `apps/api` 编排器均已能真实渲染（见 §7、docs/11、docs/13） |
@@ -235,9 +243,24 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 
 ---
 
-## 7. 测试结果（2026-11-20）
+## 7. 测试结果
 
-> 以下数字均为 **`--skip-nx-cache` 真实重跑**得到，不是 Nx 缓存命中。CI 中同样禁用缓存。
+> 全量数字为 **`--skip-nx-cache` 真实重跑**得到，不是 Nx 缓存命中。CI 中同样禁用缓存。
+
+### 当前全量（2026-11-29，含 Step 5E）
+
+| 项 | 结果 |
+| --- | --- |
+| 单元 / 集成测试 | **81 个文件 / 857 用例**全绿（15 个项目） |
+| E2E | **57 passed** |
+| AI Director | `pnpm director:verify` **16 通过 / 1 SKIPPED / 0 失败**（#17 无 key） |
+| 配音与交付（5B） | `pnpm export:verify` 20/20 |
+| Gate 2（5C） | `pnpm gate2:verify` 19/19 |
+| 独立 QA 与隐私（5D） | `pnpm qa:verify` 16 通过 / 2 跳过（本机无 Tesseract） |
+| 编排（5A） | `pnpm orchestration:verify` 23/23 |
+| 构建与预算 | 初始 **230 kB** gzip / 775.9 kB raw（预算 232 / 790），且初始包不含 `asvs.director-draft` |
+
+### 测试结果（2026-11-20 存档）
 > 本地实测（Windows 11，Node 26）：`pnpm test` 冷缓存约十几秒，
 > `pnpm test:e2e` 三个项目共 **1.3 分钟**，`pnpm validate` 缓存命中约 4 秒。
 
@@ -384,11 +407,12 @@ pnpm build
 - Nx 项目图补齐 `implicitDependencies`（domain / ports / adapters-http / state / features / workers），
   `nx affected` 会同时带出依赖项目，而不是只跑改动文件所在项目
 - `build`：路由级懒加载 + `vendor-react` 拆包，构建后自动执行 bundle budget 检查
-  - 初始 JS（entry + 静态依赖）：`758.8 kB` raw / `226 kB` gzip（预算 `230 kB` gzip）
-  - Editor：额外 `69.7 kB` raw / `24.1 kB` gzip
-  - Production：额外 `33.4 kB` raw / `13.7 kB` gzip
-  - Review：额外 `30.5 kB` raw / `11.2 kB` gzip
-  - 最大单 chunk：`407 kB` raw / `124.8 kB` gzip（预算 `160 kB` gzip）
+  - 初始 JS（entry + 静态依赖）：`775.9 kB` raw / `230 kB` gzip（预算 `232 kB` gzip）
+  - Editor：额外 `70 kB` raw / `24.2 kB` gzip
+  - Production：额外 `64.1 kB` raw / `23.4 kB` gzip
+  - Review：额外 `48.5 kB` raw / `17.5 kB` gzip
+  - 最大单 chunk：`422.6 kB` raw / `128.6 kB` gzip（预算 `160 kB` gzip）
+  - Step 5E 的 `asvs.director-draft` 契约只在懒加载块里（`check-bundle-budget.mjs` 断言初始包不含它）
   - GitHub 知识动作按路由拆分（`14.75 kB` raw / `5.46 kB` gzip），HTTP 知识适配器与工作区同步控制器按需动态加载
   - 预算配置见 `bundle-budget.json`；任一预算超限会使 `pnpm build` 失败
 
@@ -402,7 +426,7 @@ pnpm build
 
 ## 8. 已知缺口
 
-1. **初始包仍偏大**：路由已拆分，但初始 chunk 仍包含整个 Zustand 工作区、种子数据与 mock-services（约 `226 kB` gzip，预算 230 kB）；进一步下沉需要在 action 内按需导入服务。
+1. **初始包仍偏大**：路由已拆分，但初始 chunk 仍包含整个 Zustand 工作区、种子数据与 mock-services（约 `230 kB` gzip，预算 232 kB）；进一步下沉需要在 action 内按需导入服务。
 2. **品牌 CTA 不会重写既有片尾镜头**：更新品牌片尾 CTA 会更新项目品牌并使审核失效，但已有视频的 CTA 镜头文本不会自动改写，需要在 Editor 中手动调整。
 3. **动态表单标签仍需逐项检查**：`Field` 已为直接子级的 `Input` / `Textarea` / `Select` 自动生成 `id` 与 `htmlFor`，主要页面 axe 扫描通过；包裹容器或自定义控件仍需在新增时手动关联。
 4. **移动端侧栏无障碍不完整**：抽屉打开时未统一设置 `aria-hidden` / `inert`，焦点可能逸出到背景内容。
@@ -421,6 +445,8 @@ pnpm build
 17. **工作区备份不含媒体**：导出只有元数据；`Asset.media` 是相对路径，跨设备恢复后 MP4 / 截图可能缺失，需另行拷贝。
 18. **导入会整体替换**：不做实体级合并；导入前会迁移与 Schema 校验，但成功后当前工作区与撤销历史被覆盖。
 19. **服务端编排仍为单实例**：租约以「其他实例即孤儿」回收，适配单 API 进程 + 单 SQLite 文件；多实例部署前需要真正的租约表或 PostgreSQL。服务端模式仅监听本机，无鉴权。
+20. **AI 导演的真实供应商链路未经验证**：完整链路（适配器、修复循环、预算、审计、下游消费）都已用脚本化模型与 `deterministic_test` 跑通，但**没有向任何真实供应商发过请求**——`pnpm director:verify` #17 在本机与 CI 都是 SKIPPED。接入 key 后必须重跑一次 `pnpm director:verify`，才能宣称支持某家模型；在此之前不知道真实修复率、p95 延迟与实测成本。
+21. **谁能改工作区仍未解决**：本机 API 没有登录（见第 15 条），客户端可以 `PUT /v1/workspaces/:id` 改写 Claim 本身。AI 导演只从服务端 SQLite 取事实、不信请求体也不信模型，因此不会**扩大**这一边界；但它不解决「谁能改工作区」，要随 ADR-006 的登录 / 多租户一起处理。
 
 ---
 
@@ -454,6 +480,10 @@ pnpm build
 - [真实渲染切片（Step 1 验收记录）](docs/11-RENDER-SLICE.md)
 - [真实录屏切片（Step 2 验收记录）](docs/12-CAPTURE-SLICE.md)
 - [服务端编排切片（Step 5A 验收记录）](docs/13-ORCHESTRATION-SLICE.md)
+- [配音与交付包切片（Step 5B 验收记录）](docs/14-AUDIO-EXPORT-SLICE.md)
+- [Demo Planner 与 Gate 2 切片（Step 5C 验收记录）](docs/15-CAPTURE-GATE2-SLICE.md)
+- [独立 QA 与隐私守门切片（Step 5D 验收记录）](docs/16-QA-PRIVACY-GATE-SLICE.md)
+- [真实 AI Director 切片（Step 5E 规格 + 验收记录）](docs/17-AI-DIRECTOR-SLICE.md)
 - UX 文档：
   - [前端体验计划](docs/ux/FRONTEND-EXPERIENCE-PLAN.md)
   - [信息架构](docs/ux/INFORMATION-ARCHITECTURE.md)

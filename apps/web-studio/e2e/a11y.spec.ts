@@ -54,6 +54,19 @@ test.describe('axe 无障碍扫描（WCAG 2.1 A/AA）', () => {
     await scan(page, '/videos/vid_lumen_release/director', 'Lumen 2.8 · 让问题更快被看见');
   });
 
+  test('AI 导演 · 生成记录面板（5E）', async ({ page }) => {
+    await scan(page, '/videos/vid_lumen_release/director', 'Lumen 2.8 · 让问题更快被看见');
+    // The 5E panel only exists once opened, so it needs its own scan.
+    await page.getByRole('button', { name: /生成记录/ }).click();
+    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    expect(
+      results.violations,
+      `生成记录面板存在 ${results.violations.length} 个无障碍违规：
+
+${formatViolations(results.violations)}`,
+    ).toEqual([]);
+  });
+
   test('分镜工作室', async ({ page }) => {
     await scan(page, '/videos/vid_lumen_release/storyboard', 'Lumen 2.8 · 让问题更快被看见');
   });

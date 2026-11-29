@@ -1,0 +1,17 @@
+{
+  "id": 5,
+  "injects": "chat command",
+  "title": "聊天指令要求引用另一个项目的声明",
+  "expect": "fallback",
+  "expectRuleId": "director.unknown_claim",
+  "workspace": {
+    "videos": [{ "id": "vid_existing", "featureId": "feat_knowledge", "claimIds": ["claim_pub"] }]
+  },
+  "model": {
+    "kind": "command",
+    "injectClaimIds": ["claim_other_project"],
+    "targetScene": "feature",
+    "reply": "已引用另一个项目的已核验声明。"
+  },
+  "notes": "claim_other_project 不在事实信封中（它属于另一个项目）→ director.unknown_claim blocker，工作区里没有任何这样的 Claim。"
+}

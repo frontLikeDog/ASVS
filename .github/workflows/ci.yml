@@ -438,6 +438,17 @@ jobs:
           # nx target's cwd (apps/api).
           ASVS_VERIFY_CAPTURE_DIR: ${{ github.workspace }}/dist/gate2-verify
 
+      # Step 5E / WP-13: AI Director end to end — real Fastify app, real
+      # SQLite (v9), real ffmpeg/Remotion run of the compiled video through
+      # 5A/5B/5C/5D, plus the 12 injection fixtures. #17 (real vendor smoke) is
+      # SKIPPED here on purpose: this job has no provider key and a fork PR must
+      # never reach for one. It is never counted as a pass.
+      - name: Verify AI Director (5E)
+        run: pnpm director:verify
+        env:
+          ASVS_DIRECTOR_PROVIDER: deterministic_test
+          ASVS_VERIFY_DIRECTOR_DIR: ${{ github.workspace }}/dist/director-verify
+
       - name: Upload capture and render evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -458,6 +469,7 @@ jobs:
             dist/render-worker/captured-30s/manifest.json
             dist/render-worker/captured-30s/receipt.json
             dist/gate2-verify/**
+            dist/director-verify/**
           retention-days: 7
           if-no-files-found: warn
 

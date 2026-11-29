@@ -88,7 +88,6 @@ export function VideoWizardPage() {
     ),
   );
   const templates = useStudioStore((state) => state.templates);
-  const createVideo = useStudioStore((state) => state.createVideo);
   const pushToast = useUiStore((state) => state.pushToast);
 
   const sortedFeatures = useMemo(() => {
@@ -224,7 +223,7 @@ export function VideoWizardPage() {
     setStep((current) => Math.min(3, current + 1));
   };
 
-  const create = () => {
+  const create = async () => {
     if (!validateStep(2)) {
       setStep(2);
       return;
@@ -247,18 +246,42 @@ export function VideoWizardPage() {
         cta: cta.trim(),
         bannedPhrases,
       };
-      const videoId = createVideo({
+      /**
+       * Step 5E: the server-side AI director is the main path when it is
+       * configured; the rules draft is the fallback, never a hidden one. The
+       * action is imported dynamically so the director contract and HTTP
+       * client stay out of the initial bundle (they land in a lazy chunk with
+       * this page). A `rules_fallback` result is surfaced as such — the toast
+       * must not say "AI" when it was not.
+       */
+      const { createVideoWithDirector } = await import('@asvs/state/director-actions');
+      const result = await createVideoWithDirector({
         projectId: project.id,
         title: title.trim(),
         mode,
         brief,
       });
-      pushToast({
-        tone: 'success',
-        title: '脚本与分镜已生成',
-        description: '现在处于脚本待确认阶段，还没有开始生产。',
-      });
-      navigate(`/videos/${videoId}/director`, { replace: true });
+      if (!result.videoId) throw new Error('无法生成视频策划。');
+      if (result.source === 'ai' || result.source === 'ai_test') {
+        pushToast({
+          tone: 'success',
+          title: result.source === 'ai' ? 'AI 导演已生成脚本与分镜' : '测试模型已生成脚本与分镜',
+          description: '现在处于脚本待确认阶段，还没有开始生产。',
+        });
+      } else if (result.source === 'rules_fallback') {
+        pushToast({
+          tone: 'danger',
+          title: 'AI 导演未通过，已使用规则草案',
+          description: `${result.fallbackReason ?? '本次未通过校验。'}请人工确认后再进入生产。`,
+        });
+      } else {
+        pushToast({
+          tone: 'success',
+          title: '脚本与分镜已生成',
+          description: '现在处于脚本待确认阶段，还没有开始生产。',
+        });
+      }
+      navigate(`/videos/${result.videoId}/director`, { replace: true });
     } catch (createError) {
       setCreating(false);
       setError(createError instanceof Error ? createError.message : '无法生成视频策划。');
@@ -833,8 +856,8 @@ export function VideoWizardPage() {
                   继续
                 </Button>
               ) : (
-                <Button variant="primary" loading={creating} onClick={create} icon={<Wand2 size={14} />}>
-                  生成脚本与分镜
+                <Button variant="primary" loading={creating} onClick={() => void create()} icon={<Wand2 size={14} />}>
+                  {creating ? 'AI 导演正在策划…' : '生成脚本与分镜'}
                 </Button>
               )}
             </div>

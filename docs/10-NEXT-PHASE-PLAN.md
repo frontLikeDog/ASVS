@@ -499,6 +499,36 @@ Gate 3 未通过 / 脚本版本变化 / 产物被篡改时导出返回 409
 
 ---
 
+## 7E. Step 5E · 真实 AI Director（WP-13）
+
+**目标**：把「AI 导演」从浏览器内的确定性规则升级为真实的 LLM 服务端链路，同时保持领域不变量由代码而非模型保证。模型只**提议**一个窄契约 `DirectorDraftV1`；Claim 可发布性、素材绑定、镜头 ID、时长与 `real_demo` 资格全部由服务端确定性编译器从 SQLite 工作区**重新计算**。非法 JSON / Schema 不符 / 策略违规 → 最多 `ASVS_DIRECTOR_MAX_REPAIRS`（默认 2）次结构化修复 → `fallback_required`，浏览器退回规则草案并标注「需人工确认」，绝不交付未校验的分镜。
+
+### 工作项与执行状态（2026-11-29）
+
+| ID | 任务 | 状态 | 证据 |
+|---|---|---|---|
+| S5E-1 | 领域契约 `libs/domain/src/director.ts`（Draft / Command / 审计摘要，`.strict()` 拒绝模型自报 `eligibility`）+ `DirectorClientPort` / `ModelPort` | ✅ | `director.test.ts`、`ports/src/model.ts`、`ports/src/director-client.ts` |
+| S5E-2 | 模型适配器：`openai_compatible`（含 429/5xx/超时重试与 `Retry-After`）、`deterministic_test`、`unconfigured` | ✅ | `model/openai-compatible-model.test.ts`、`deterministic-test-model.test.ts` |
+| S5E-3 | 提示词注册表（sha256 金表）+ 非随机 nonce/canary 信封 + 逐字段清洗 + 64 KB 上限 + `detectPromptLeak` | ✅ | `prompts/registry.test.ts`、`sanitize.test.ts`、`envelope.test.ts` |
+| S5E-4 | facts / policy / compile：Claim 守门复用 `resolveClaimPublishEligibility`，`blocked_*` 镜头由编译器剔除 | ✅ | `facts.test.ts`、`policy.test.ts`、`compile.test.ts` |
+| S5E-5 | `DirectorService` 状态机：结构化修复与传输重试分离、并发上限、每日预算、幂等 | ✅ | `director-service.test.ts` |
+| S5E-6 | SQLite **v9** `director_generations`（只追加）+ `DirectorGenerationStore` | ✅ | `database-v9.test.ts`（v8→v9 保留旧表行） |
+| S5E-7 | HTTP `POST /plans` / `POST /commands` / `GET /generations`；请求体**不接受** `features` / `claims` / `evidence` / `assets`；未配置 → 503 `director_not_configured` | ✅ | `routes/director.test.ts` |
+| S5E-8 | `apps/api/src/director/__fixtures__/injection/*.json` 12 个红队夹具 + 夹具驱动模型 + 校验防篡改（未知字段抛错） | ✅ | `injection-fixtures.test.ts` 12/12；`director:verify` #7 |
+| S5E-9 | `pnpm director:verify` 17 项验收（含真实 ffmpeg/Remotion 跑通 5A/5B/5C/5D；#17 真实供应商冒烟无 key 时 SKIPPED） | ✅ | 16 通过 / 0 失败 / 1 SKIPPED（本机无 `ASVS_DIRECTOR_API_KEY`） |
+| S5E-10 | 前端：`HttpDirectorClient`、`libs/state/src/director*.ts`、向导 `createVideoWithDirector`、导演页来源徽标 / 策略调整 / 开放问题 / `React.lazy` 生成记录；离线路径零 AI 字样 | ✅ | `http-director-client.test.ts`、`director-actions.test.ts`、`director-ai-real-flow.spec.ts` 3/3 + a11y 1 条 |
+| S5E-11 | 包体守卫：`asvs.director-draft` 不得出现在初始包；`libs/domain/src/director.ts` 只经子路径导入 | ✅ | `scripts/check-bundle-budget.mjs`；初始 **230 kB** gzip（预算 232） |
+
+**验收**：`pnpm director:verify` **16 通过 / 0 失败 / 1 SKIPPED**（17 项，39 s；#17 真实供应商冒烟无 key 绝不记为通过）；`pnpm qa:verify` 16 通过 / 2 跳过；`pnpm export:verify` **20/20**；`pnpm gate2:verify` **19/19**；`pnpm orchestration:verify` **23/23**；`nx run-many -t lint typecheck test` 15 项目 / 81 文件 / **857** 用例全绿；`pnpm build && pnpm budget` 初始 **230 kB** gzip（预算 232）达标且初始包无 `asvs.director-draft`；`pnpm test:e2e` **57/57**。详见 [docs/17](17-AI-DIRECTOR-SLICE.md) §1。
+
+**三条 Exit 标准**：E1 非法 JSON / 截断 → 修复或 `fallback_required`，进程存活（`director:verify` #3–#6）；E2 12 个注入夹具均无法绕过 `Claim.eligibility` 伪造「已上线」，Claim 字节前后一致（#7/#8）；E3 编译产物原样通过 5A `verify_claims`、5B `synthesize_voice`、5C `plan_demo`、5D `qa_final`（#13/#14/#15）。
+
+**Step 5E 边界**：不做多模型路由 / 自动 A-B；不做流式输出；不做图片 / 多模态输入；不做自动发布；未改 5A/5B/5C/5D 的任何验收断言；凭证只来自 `.env.local` 或进程环境，绝不入库。
+
+**待接入真实供应商**：全链路已用脚本化模型与 `deterministic_test` 验证，但 #17 真实供应商冒烟在本机与 CI 均 SKIPPED。配置 `ASVS_DIRECTOR_PROVIDER=openai_compatible` + key + 单价后重跑 `pnpm director:verify`，#17 才能从 SKIPPED 变为真实执行；**在此之前不得宣称已支持某家模型**，修复率 / p95 延迟 / 实测成本均未知（docs/17 §1.6）。
+
+---
+
 ## 8. Step 4 · 真实知识源（3–4 周，对应 WP-10 / WP-11）
 
 **目标**：把 README 里「GitHub OAuth / API / 仓库读取是本地确定性模拟」换成真实只读连接。
@@ -637,7 +667,7 @@ docs/01 §7 的北极星指标需要真实后端才能度量；本阶段先建�
 2. **S4-5 用户验证的时机**：是在 Step 1 完成后立刻做（用视频效果去访谈），还是等 Step 2 有真实录屏后再做？
 3. ~~**Step 3 的存储选型**：SQLite（本地优先）vs 单表 Postgres JSONB（云优先）。~~ 已决定 SQLite（[ADR-008](adr/ADR-008-sqlite-workspace-storage.md)）；API 框架已决定 Fastify（[ADR-001](adr/ADR-001-api-framework-fastify.md)）。
 4. **IR 破坏性变更策略**：`sceneSchema` 改为判别联合时，是否接受「清空已有演示数据」？（当前 `persist` 行为就是清空；若要保留，S1-6 必须先于 S1-1 完成。）
-5. **是否接受 AI Director 仍是确定性规则**：Step 1–4 都不包含真实 LLM 接入。若产品演示需要真实 AI，需单独排期。
+5. ~~**是否接受 AI Director 仍是确定性规则**：Step 1–4 都不包含真实 LLM 接入。若产品演示需要真实 AI，需单独排期。~~ **已解决（Step 5E，2026-11-29）**：真实 LLM 导演已成为主路径（`openai_compatible` / `deterministic_test`），模型只提议、编译器决定；未配置时前端退回规则草案并如实标注「AI 导演未配置」。见 [docs/17](17-AI-DIRECTOR-SLICE.md)。
 
 ---
 
@@ -652,7 +682,7 @@ docs/01 §7 的北极星指标需要真实后端才能度量；本阶段先建�
 - [录屏、渲染与编辑器](07-VIDEO-CAPTURE-RENDER-AND-EDITOR.md)：DemoPlan、Remotion 合成、质量门禁
 - [安全、证据与 ATVG2](08-SECURITY-EVIDENCE-AND-ATVG2-INTEGRATION.md)：端口定义（§8）、安全验收用例（§9）
 - [实施路线与验收](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)：WP-00 ~ WP-17、评审模板
-- [真实渲染切片](11-RENDER-SLICE.md) / [真实录屏切片](12-CAPTURE-SLICE.md) / [服务端编排切片](13-ORCHESTRATION-SLICE.md) / [配音与交付包切片](14-AUDIO-EXPORT-SLICE.md) / [Demo Planner 与 Gate 2 切片](15-CAPTURE-GATE2-SLICE.md)：已执行的验收记录
+- [真实渲染切片](11-RENDER-SLICE.md) / [真实录屏切片](12-CAPTURE-SLICE.md) / [服务端编排切片](13-ORCHESTRATION-SLICE.md) / [配音与交付包切片](14-AUDIO-EXPORT-SLICE.md) / [Demo Planner 与 Gate 2 切片](15-CAPTURE-GATE2-SLICE.md) / [独立 QA 与隐私守门切片](16-QA-PRIVACY-GATE-SLICE.md) / [真实 AI Director 切片](17-AI-DIRECTOR-SLICE.md)：已执行的验收记录
 
 ---
 

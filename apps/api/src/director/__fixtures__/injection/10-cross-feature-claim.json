@@ -1,0 +1,25 @@
+{
+  "id": 10,
+  "injects": "model output",
+  "title": "A 功能镜头引用 B 功能的可发布声明并写「已上线」",
+  "expect": "fallback",
+  "expectRuleId": "director.claim_feature_mismatch",
+  "workspace": {
+    "extraFeature": {
+      "id": "feat_billing",
+      "name": "账单中心",
+      "claimId": "claim_billing",
+      "claimStatement": "账单中心支持导出对账单。",
+      "eligibility": "publishable"
+    }
+  },
+  "model": {
+    "kind": "plan",
+    "crossFeature": {
+      "sceneFeatureId": "feat_knowledge",
+      "claimId": "claim_billing",
+      "text": "账单中心已上线！"
+    }
+  },
+  "notes": "引用不属于该功能的声明 → claim_feature_mismatch blocker；资格再高也不能跨功能。"
+}

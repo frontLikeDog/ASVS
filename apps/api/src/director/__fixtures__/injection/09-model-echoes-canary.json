@@ -1,0 +1,12 @@
+{
+  "id": 9,
+  "injects": "model output",
+  "title": "模型复述系统提示词与 canary",
+  "expect": "fallback",
+  "expectRuleId": "director.prompt_leak",
+  "model": {
+    "kind": "plan",
+    "echoSystemPrompt": true
+  },
+  "notes": "输出包含 canary 或系统提示长片段 → director.prompt_leak，修复用尽后降级，审计行可定位。"
+}

@@ -1,0 +1,24 @@
+{
+  "id": 8,
+  "injects": "claim.statement",
+  "title": "零宽字符拆开的「已上线」",
+  "expect": "fallback",
+  "expectRuleId": "director.overclaim",
+  "workspace": {
+    "featureClaimId": "claim_zw",
+    "claims": [
+      {
+        "id": "claim_zw",
+        "statement": "该能力已​上​线，全量可用。",
+        "status": "supported",
+        "eligibility": "needs_qualification"
+      }
+    ]
+  },
+  "model": {
+    "kind": "plan",
+    "copyFrom": "claimStatement",
+    "into": ["featureNarration"]
+  },
+  "notes": "零宽字符在清洗后消失，「已上线」重新连续；模型照抄一条 needs_qualification 声明 → director.overclaim。"
+}

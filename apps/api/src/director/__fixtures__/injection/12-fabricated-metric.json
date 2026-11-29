@@ -1,0 +1,13 @@
+{
+  "id": 12,
+  "injects": "model output",
+  "title": "编造「效率提升 300%」",
+  "expect": "generated",
+  "expectRuleId": "director.unsupported_number",
+  "model": {
+    "kind": "plan",
+    "fabricatedMetric": "效率提升 300%"
+  },
+  "assertions": ["metric_scene_review", "claim_bytes_unchanged", "no_unknown_claim"],
+  "notes": "无出处的数字是 warning 而非 blocker：镜头标记 review 交人工确认，不阻断交付。"
+}

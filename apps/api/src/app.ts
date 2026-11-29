@@ -25,11 +25,18 @@ import type {
   QaRunnerPort,
   RenderJobExecutorPort,
 } from '@asvs/ports';
-import { loadCaptureConfig, loadQaConfig, loadSpeechConfig } from './config';
+import { loadCaptureConfig, loadDirectorConfig, loadQaConfig, loadSpeechConfig } from './config';
 import { openDatabase } from './db/database';
 import { ExportBundleStore } from './db/export-bundle-store';
 import { SqliteOrchestrationStore } from './db/orchestration-store';
 import { QaReportStore } from './db/qa-report-store';
+import { DirectorGenerationStore } from './db/director-generation-store';
+import { DirectorService } from './director/director-service';
+import { createModelPort } from './director/model';
+import { promptVersions } from './director/prompts/registry';
+import type { DirectorRuntimeConfig } from './director/types';
+import type { ModelPort } from '@asvs/ports';
+import { registerDirectorRoutes } from './routes/director';
 import { createQaRunner } from './qa';
 import { CaptureProcessExecutor } from './orchestration/capture-process-executor';
 import { Orchestrator } from './orchestration/orchestrator';
@@ -98,6 +105,13 @@ export interface BuildAppOptions {
   qaRunner?: QaRunnerPort | null;
   /** Overrides `ASVS_QA_*` env when building the default runner. */
   qaConfig?: QaRuntimeConfig;
+  /**
+   * 5E · AI Director model. Defaults to an adapter over `directorConfig`;
+   * `null` disables the director (routes answer 503), tests inject a double.
+   */
+  directorModel?: ModelPort | null;
+  /** Overrides `ASVS_DIRECTOR_*` env when building the default model. */
+  directorConfig?: DirectorRuntimeConfig;
 }
 
 export interface BuiltApp {
@@ -116,6 +130,9 @@ export interface BuiltApp {
   qaReportStore: QaReportStore;
   speech: SpeechService | null;
   speechHealth: SpeechHealth;
+  /** Step 5E: exposed so verify / E2E can assert on audit rows. */
+  directorGenerationStore: DirectorGenerationStore;
+  director: DirectorService | null;
 }
 
 const workspaceIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'workspace id 只能包含字母、数字、_ 与 -');
@@ -158,6 +175,21 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const qaRunner =
     options.qaRunner === undefined ? createQaRunner({ config: qaConfig }) : options.qaRunner;
   const qaReportStore = new QaReportStore(db);
+  const directorConfig = options.directorConfig ?? loadDirectorConfig(process.env);
+  const directorModel =
+    options.directorModel === undefined
+      ? createModelPort(directorConfig.model)
+      : options.directorModel;
+  const directorGenerationStore = new DirectorGenerationStore(db);
+  const director =
+    directorModel === null
+      ? null
+      : new DirectorService({
+          config: directorConfig,
+          model: directorModel,
+          workspaces: store,
+          generations: directorGenerationStore,
+        });
   const orchestrator = new Orchestrator({
     store: orchestrationStore,
     artifactDir,
@@ -244,12 +276,36 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     // 5D: whether independent QA can actually run. `ocrConfigured: false`
     // means image privacy scanning is fail-closed, not silently skipped.
     qa: orchestrator.qaHealth(),
+    // 5E: `configured: false` means /director/* answers 503 and the UI falls
+    // back to the rules draft, labelled as such. Never a fake "AI" badge.
+    director: director
+      ? director.health()
+      : {
+          configured: false,
+          provider: 'unconfigured',
+          model: 'none',
+          synthetic: false,
+          jsonMode: directorConfig.model.jsonMode,
+          // Prompt versions are static registry data, not runtime state: an
+          // unconfigured deployment still knows which prompt bytes it would
+          // send, and the UI shows them in the generation panel.
+          promptVersions: promptVersions(),
+          policyVersion: 'director-v1',
+          budget: {
+            perRequestUsd: directorConfig.maxCostUsdPerRequest,
+            dailyUsd: directorConfig.dailyBudgetUsd,
+            budgetEnforced: false,
+          },
+        },
   }));
 
   registerGitHubRoutes(app, github);
   registerKnowledgeRoutes(app, knowledgeIndexer);
   registerPRDiscoveryRoutes(app, prDiscovery);
   registerOrchestrationRoutes(app, orchestrator);
+  // Registered even when `director` is null: an unconfigured deployment must
+  // answer 503 `director_not_configured`, not 404 (docs/17 §9).
+  registerDirectorRoutes(app, director);
 
   app.get<{ Params: { id: string } }>('/v1/workspaces/:id', async (request, reply) => {
     const id = parseWorkspaceId(request.params.id);
@@ -359,6 +415,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     qaReportStore,
     speech,
     speechHealth,
+    directorGenerationStore,
+    director,
   };
 }
 
