@@ -702,6 +702,55 @@ export const useStudioStore = create<StudioState>()(
 
         await services().clock.delay(650);
 
+        /**
+         * Step 5E: the real director is an optional, lazily-loaded layer. It
+         * is imported *here* (not at module scope) so `@asvs/domain/director`,
+         * the HTTP client and their Zod schemas never reach the initial
+         * bundle. `null` means "not available / not configured / failed":
+         * the deterministic local interpreter below still answers, so the
+         * rules path keeps working offline and without an API server.
+         */
+        try {
+          const { sendDirectorCommandRemote } = await import('./director-actions');
+          const remote = await sendDirectorCommandRemote({ videoId, command: text, focusSceneId });
+          if (remote) {
+            const assistantMessage = {
+              id: newId('dm'),
+              role: 'assistant' as const,
+              text: remote.reply,
+              at: nowIso(),
+              changes: remote.changes,
+            };
+            const nextVideo: VideoProject = {
+              ...remote.video,
+              directorMessages: [...remote.video.directorMessages, assistantMessage],
+            };
+            let applied = false;
+            set((current) => {
+              const changed = commitVideoEdit(current, videoId, () => nextVideo);
+              if (!changed) return current;
+              applied = true;
+              return {
+                ...changed,
+                activity: activity(current, {
+                  projectId: project.id,
+                  videoId,
+                  kind: 'video',
+                  title: 'AI 导演调整了脚本',
+                  detail: `${text.slice(0, 40)}${text.length > 40 ? '…' : ''} · ${remote.changes
+                    .map((change) => change.label)
+                    .join('、')}`,
+                }),
+              };
+            });
+            if (applied) return { ...remote, video: nextVideo };
+          }
+        } catch {
+          // A failed remote call is not an error the user should see: the
+          // local interpreter answers immediately below, and the assistant
+          // message will say it came from the rules engine.
+        }
+
         const freshState = get();
         const freshVideo = findVideo(freshState.videos, videoId);
         if (!freshVideo) return null;

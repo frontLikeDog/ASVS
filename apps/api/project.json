@@ -65,6 +65,11 @@
       "executor": "nx:run-commands",
       "options": { "command": "tsx src/scripts/verify-qa-privacy.ts", "cwd": "apps/api" },
       "cache": false
+    },
+    "verify-ai-director": {
+      "executor": "nx:run-commands",
+      "options": { "command": "tsx src/scripts/verify-ai-director.ts", "cwd": "apps/api" },
+      "cache": false
     }
   }
 }

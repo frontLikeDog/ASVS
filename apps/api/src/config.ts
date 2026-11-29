@@ -2,6 +2,7 @@ import path from 'node:path';
 import { parseGitHubRepoRef, type GitHubRepoRef } from '@asvs/domain';
 import type { GitHubReadOnlyPort, QaRuntimeConfig, SpeechRuntimeConfig } from '@asvs/ports';
 import type { CaptureServiceConfig } from './orchestration/demo-planner-service';
+import type { DirectorRuntimeConfig } from './director/types';
 import {
   GitHubAppReadOnlyClient,
   UnconfiguredGitHubReadOnlyClient,
@@ -43,6 +44,8 @@ export interface ApiConfig {
   captureWorkerScript?: string;
   /** Step 5D · independent QA (AC-07 privacy gate). */
   qa: QaRuntimeConfig;
+  /** Step 5E · real AI Director. `unconfigured` makes /director/* a 503. */
+  director: DirectorRuntimeConfig;
 }
 
 const DEFAULT_CAPTURE_ORIGINS = ['http://localhost:4200', 'http://127.0.0.1:4200'];
@@ -129,6 +132,78 @@ export function loadSpeechConfig(env: NodeJS.ProcessEnv = process.env): SpeechRu
         : 'provider-terms'),
     timeoutMs: readPositiveInt(env, 'ASVS_TTS_TIMEOUT_MS', 30_000, { min: 1_000, max: 300_000 }),
     maxRetries: readPositiveInt(env, 'ASVS_TTS_MAX_RETRIES', 3, { min: 0, max: 5 }),
+  };
+}
+
+const DIRECTOR_PROVIDERS = ['unconfigured', 'openai_compatible', 'deterministic_test'] as const;
+const DIRECTOR_JSON_MODES = ['json_schema', 'json_object', 'none'] as const;
+
+function readFloat(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: number | undefined,
+  { min = 0, max = Number.MAX_SAFE_INTEGER }: { min?: number; max?: number } = {},
+): number | undefined {
+  const raw = env[key]?.trim();
+  if (!raw) return fallback;
+  const value = Number.parseFloat(raw);
+  if (!Number.isFinite(value) || value < min || value > max) {
+    throw new Error(`${key} 无效：${raw}（需要 ${min}–${max} 的数字）`);
+  }
+  return value;
+}
+
+/**
+ * Step 5E · real AI Director (docs/17 §9.1). Mirrors `loadSpeechConfig`:
+ * invalid enums or out-of-range integers fail at startup, never at request
+ * time, and the key is read only to build an Authorization header.
+ */
+export function loadDirectorConfig(env: NodeJS.ProcessEnv = process.env): DirectorRuntimeConfig {
+  const rawProvider = env.ASVS_DIRECTOR_PROVIDER?.trim() || 'unconfigured';
+  const provider = DIRECTOR_PROVIDERS.find((item) => item === rawProvider);
+  if (!provider) {
+    throw new Error(
+      `ASVS_DIRECTOR_PROVIDER 无效：${rawProvider}（可选 ${DIRECTOR_PROVIDERS.join(' / ')}）`,
+    );
+  }
+  const rawJsonMode = env.ASVS_DIRECTOR_JSON_MODE?.trim() || 'json_schema';
+  const jsonMode = DIRECTOR_JSON_MODES.find((item) => item === rawJsonMode);
+  if (!jsonMode) {
+    throw new Error(
+      `ASVS_DIRECTOR_JSON_MODE 无效：${rawJsonMode}（可选 ${DIRECTOR_JSON_MODES.join(' / ')}）`,
+    );
+  }
+  const maxRepairs = readPositiveInt(env, 'ASVS_DIRECTOR_MAX_REPAIRS', 2, { min: 0, max: 3 });
+  return {
+    model: {
+      provider,
+      apiUrl: env.ASVS_DIRECTOR_API_URL?.trim() || undefined,
+      apiKey: env.ASVS_DIRECTOR_API_KEY?.trim() || undefined,
+      model: env.ASVS_DIRECTOR_MODEL?.trim() || 'gpt-4o-mini',
+      jsonMode,
+      timeoutMs: readPositiveInt(env, 'ASVS_DIRECTOR_TIMEOUT_MS', 60_000, { min: 1_000, max: 300_000 }),
+      maxRetries: readPositiveInt(env, 'ASVS_DIRECTOR_MAX_RETRIES', 2, { min: 0, max: 5 }),
+      temperature: readFloat(env, 'ASVS_DIRECTOR_TEMPERATURE', 0.2, { min: 0, max: 2 }) ?? 0.2,
+      maxOutputTokens: readPositiveInt(env, 'ASVS_DIRECTOR_MAX_OUTPUT_TOKENS', 4_000, {
+        min: 256,
+        max: 32_000,
+      }),
+    },
+    maxRepairs,
+    maxConcurrent: readPositiveInt(env, 'ASVS_DIRECTOR_MAX_CONCURRENT', 2, { min: 1, max: 16 }),
+    priceInputPerMTok: readFloat(env, 'ASVS_DIRECTOR_PRICE_INPUT_PER_MTOK', undefined, {
+      min: 0,
+      max: 10_000,
+    }),
+    priceOutputPerMTok: readFloat(env, 'ASVS_DIRECTOR_PRICE_OUTPUT_PER_MTOK', undefined, {
+      min: 0,
+      max: 10_000,
+    }),
+    maxCostUsdPerRequest: readFloat(env, 'ASVS_DIRECTOR_MAX_COST_USD_PER_REQUEST', 0.5, {
+      min: 0,
+      max: 1_000,
+    }) ?? 0.5,
+    dailyBudgetUsd: readFloat(env, 'ASVS_DIRECTOR_DAILY_BUDGET_USD', 5, { min: 0, max: 10_000 }) ?? 5,
   };
 }
 
@@ -238,6 +313,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     capture: loadCaptureConfig(env),
     captureWorkerScript: env.ASVS_CAPTURE_WORKER_SCRIPT?.trim() || undefined,
     qa: loadQaConfig(env),
+    director: loadDirectorConfig(env),
   };
 }
 

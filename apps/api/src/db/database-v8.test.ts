@@ -78,13 +78,16 @@ function report(overrides: Partial<QaReportV1> & Pick<QaReportV1, 'reportId' | '
 }
 
 describe('migration v8 · 独立 QA 报告', () => {
-  it('迁移版本递增到 8 且保持幂等', () => {
+  it('v8 迁移存在且迁移保持幂等', () => {
     const db = new DatabaseSync(':memory:');
-    expect(MIGRATIONS.at(-1)!.version).toBe(8);
-    expect(migrateDatabase(db)).toBe(8);
-    expect(migrateDatabase(db)).toBe(8);
+    // Later steps may append migrations; v8 only has to *exist* and be the
+    // migration that introduces `qa_reports`.
+    expect(MIGRATIONS.map((migration) => migration.version)).toContain(8);
+    const head = MIGRATIONS.at(-1)!.version;
+    expect(migrateDatabase(db)).toBe(head);
+    expect(migrateDatabase(db)).toBe(head);
     const version = db.prepare('PRAGMA user_version').get() as { user_version: number };
-    expect(version.user_version).toBe(8);
+    expect(version.user_version).toBe(head);
     db.close();
   });
 
@@ -104,7 +107,7 @@ describe('migration v8 · 独立 QA 报告', () => {
        VALUES ('appr_keep', ?, ?, 'capture_demo', 'gate2_demo_capture', 'pending', ?, '{}', ?, ?)`,
     ).run(runId, WS, ISO, ISO, ISO);
 
-    expect(migrateDatabase(db)).toBe(8);
+    expect(migrateDatabase(db)).toBe(MIGRATIONS.at(-1)!.version);
     expect(tableNames(db)).toContain('qa_reports');
     const kept = db
       .prepare("SELECT status FROM orchestration_approvals WHERE id = 'appr_keep'")

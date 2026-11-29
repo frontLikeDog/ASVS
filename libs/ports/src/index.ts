@@ -7,3 +7,5 @@ export * from './orchestration';
 export * from './orchestration-client';
 export * from './speech';
 export * from './qa';
+export * from './model';
+export * from './director-client';

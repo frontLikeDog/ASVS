@@ -82,6 +82,11 @@ export default defineConfig({
         // It labels itself `synthetic: true` everywhere, so the UI assertions
         // stay honest instead of implying a real commercial voice.
         ASVS_TTS_PROVIDER: 'deterministic_test',
+        // Step 5E · the director e2e drives the labelled offline model. It
+        // reports `synthetic: true`, which the UI renders as
+        // 「测试模型（非真实 AI）」 — the suite never claims a real vendor ran.
+        ASVS_DIRECTOR_PROVIDER: 'deterministic_test',
+        ASVS_DIRECTOR_MODEL: 'deterministic-test-v1',
       },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,

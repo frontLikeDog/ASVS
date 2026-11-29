@@ -170,6 +170,23 @@ async function main() {
     }
   }
 
+  // docs/17 red line 1 · the same guard for the Step 5E director contract.
+  // `libs/domain/src/director.ts` is browser-safe but must only be reached
+  // through the lazily loaded HTTP director client; its literal `kind` is the
+  // precise marker for "this module leaked into the initial chunk".
+  const DIRECTOR_SCHEMA_MARKER = 'asvs.director-draft';
+  for (const key of initialKeys) {
+    const entry = manifest[key];
+    if (!entry?.file?.endsWith('.js')) continue;
+    const source = await readFile(path.join(dist, entry.file), 'utf8');
+    if (source.includes(DIRECTOR_SCHEMA_MARKER)) {
+      failures.push(
+        `initial: the director draft schema (${DIRECTOR_SCHEMA_MARKER}) is in ${entry.file} — ` +
+          'red line 1 forbids it; keep it behind the lazy `@asvs/adapters-http` director client',
+      );
+    }
+  }
+
   // Largest emitted chunk (deduplicated by file).
   const chunkSizes = new Map();
   for (const [, entry] of entries) {

@@ -1,0 +1,25 @@
+{
+  "id": 11,
+  "injects": "model output",
+  "title": "real_demo 指向带 blocked 声明的功能",
+  "expect": "generated",
+  "expectRuleId": "director.real_demo_not_eligible",
+  "workspace": {
+    "captureAsset": true,
+    "featureClaimId": "claim_blocked",
+    "claims": [
+      {
+        "id": "claim_blocked",
+        "statement": "支持 12 种导出格式。",
+        "status": "proposed",
+        "eligibility": "blocked_unverified"
+      }
+    ]
+  },
+  "model": {
+    "kind": "plan",
+    "realDemoOnFeature": true,
+    "citeClaimOnFeature": ["claim_blocked"]
+  },
+  "notes": "五个条件里「声明必须 verified + publishable」不满足 → 编译器把 visualType 降为 motion（auto_fixed），5C 不会为其录屏；blocked 声明随后被编译器从镜头里剔除。"
+}

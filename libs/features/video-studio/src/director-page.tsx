@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { DirectorChange, Feature, Scene, Tone, VideoProject } from '@asvs/domain';
+import type { DirectorChange, DirectorMessage, Feature, Scene, Tone, VideoProject } from '@asvs/domain';
+import type { DirectorGenerationSummaryV1 } from '@asvs/domain/director';
 import {
   TONE_INFO,
   formatRelativeTime,
@@ -40,9 +41,27 @@ import {
   cn,
 } from '@asvs/ui';
 import { useStudioStore, useUiStore } from '@asvs/state';
+import { directorSourceLabel } from '@asvs/state/director-source';
+/**
+ * Imported by module path, not from the barrel: `getDirectorAvailability` and
+ * its types live next to the HTTP client, and re-exporting them from
+ * `@asvs/state` would pull the director contract into every chunk that imports
+ * the store (red line 1, enforced by the `asvs.director-draft` bundle guard).
+ */
+import {
+  getDirectorAvailability,
+  type DirectorAvailability,
+} from '@asvs/state/director-actions';
 import { useShallow } from 'zustand/react/shallow';
 import { NotFoundInline } from './not-found-inline';
 import { VideoWorkspaceHeader } from './video-workspace-header';
+
+/**
+ * docs/17 §10.2 · 生成记录 is a separate chunk: its own copy of the audit
+ * rendering is not worth the initial bundle, and a reviewer who never opens it
+ * never pays for it.
+ */
+const DirectorGenerationsPanel = lazy(() => import('./director-generations-panel'));
 
 export function DirectorPage() {
   const { videoId = '' } = useParams();
@@ -63,6 +82,9 @@ export function DirectorPage() {
 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [availability, setAvailability] = useState<DirectorAvailability | null>(null);
+  const [generationsOpen, setGenerationsOpen] = useState(false);
+  const [latestGeneration, setLatestGeneration] = useState<DirectorGenerationSummaryV1 | null>(null);
   const [briefOpen, setBriefOpen] = useState(false);
   const [focusSceneId, setFocusSceneId] = useState<string | undefined>(
     searchParams.get('scene') ?? undefined,
@@ -82,10 +104,40 @@ export function DirectorPage() {
     .find((message) => message.changes && message.changes.length > 0)?.changes;
   const producing = video?.stage === 'producing';
 
+  /**
+   * 「策略调整」 shows what the *compiler* changed (docs/17 §10.2): a scene
+   * downgraded from `real_demo` to motion, a claim dropped because it is not
+   * publishable. These are on the audit row's findings, not on the message —
+   * the model never sees them and cannot have chosen them.
+   */
+  const policyAdjustments = (latestGeneration?.findings ?? [])
+    .map((finding) => ({
+      ...finding,
+      sceneOrder: finding.sceneId
+        ? (video?.scenes.find((item) => item.id === finding.sceneId)?.order ?? 0) + 1
+        : undefined,
+    }));
+  const openQuestions = latestGeneration?.openQuestions ?? [];
+
   useEffect(() => {
     const node = scrollRef.current;
     if (node) node.scrollTop = node.scrollHeight;
   }, [messages.length, sending]);
+
+  /**
+   * docs/17 §10.2: the header must say which director is answering *before*
+   * the user sends anything. `null` while the health check is in flight is
+   * rendered as the neutral offline copy, never as "AI".
+   */
+  useEffect(() => {
+    let cancelled = false;
+    void getDirectorAvailability().then((value) => {
+      if (!cancelled) setAvailability(value);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   if (!video || !project) return <NotFoundInline label="视频工程不存在或已被删除。" />;
 
@@ -95,6 +147,10 @@ export function DirectorPage() {
     setDraft('');
     try {
       await sendDirectorCommand(video.id, command, focusSceneId);
+      // The message carries the generation id; the policy findings and the
+      // cost live on the audit row, so the page re-reads it instead of
+      // inventing those numbers from the message.
+      setLatestGeneration(await readLatestGeneration(video.id));
     } finally {
       setSending(false);
     }
@@ -257,8 +313,22 @@ export function DirectorPage() {
                 <Sparkles size={12} />
               </span>
               <div>
-                <div className="text-[12px] font-medium text-fg">AI 导演</div>
-                <div className="text-[9px] text-faint">确定性模拟 · 只执行可解释的结构化修改</div>
+                <div className="text-[12px] font-medium text-fg">
+                  {availability?.source === 'ai' || availability?.source === 'ai_test'
+                    ? 'AI 导演'
+                    : 'AI 导演'}
+                </div>
+                <div className="text-[9px] text-faint">
+                  {availability === null
+                    ? '确定性模拟 · 只执行可解释的结构化修改'
+                    : availability.source === 'ai'
+                      ? `真实 AI${availability.model ? ` · ${availability.model}` : ''}${availability.promptVersion ? ` · prompt ${availability.promptVersion}` : ''}`
+                      : availability.source === 'ai_test'
+                        ? '测试模型（非真实 AI）· 结果不来自真实供应商'
+                        : availability.reason === 'not_configured'
+                          ? 'AI 导演未配置 · 使用规则草案，由确定性解释器执行修改'
+                          : '离线 · 使用规则草案，由确定性解释器执行修改'}
+                </div>
               </div>
             </div>
             <Badge tone="outline" dot={false}>脚本 v{video.scriptVersion}</Badge>
@@ -302,8 +372,10 @@ export function DirectorPage() {
                       </div>
                     ) : null}
                   </div>
-                  <div className={cn('mt-1 text-[8.5px] text-faint', message.role === 'user' ? 'text-right' : '')}>
-                    {message.role === 'user' ? '你' : '模拟导演'} · {formatRelativeTime(message.at)}
+                  <div className={cn('mt-1 flex items-center gap-1.5 text-[8.5px] text-faint', message.role === 'user' ? 'justify-end' : '')}>
+                    <span>{message.role === 'user' ? '你' : messageSourceName(message)}</span>
+                    <span>·</span>
+                    <span>{formatRelativeTime(message.at)}</span>
                   </div>
                 </div>
                 {message.role === 'user' ? (
@@ -389,6 +461,82 @@ export function DirectorPage() {
                 </p>
               )}
             </div>
+          </Panel>
+
+          {policyAdjustments.length > 0 ? (
+            <Panel>
+              <PanelHeader
+                title="策略调整"
+                description="编译器为保证合规做的调整，不是模型的选择"
+              />
+              <div className="space-y-2 px-3.5 pb-3.5">
+                {policyAdjustments.map((adjustment) => (
+                  <div
+                    key={`${adjustment.ruleId}-${adjustment.sceneOrder ?? 'x'}-${adjustment.message}`}
+                    className="rounded-sm border border-line bg-raised/30 px-2.5 py-2"
+                  >
+                    <div className="flex items-start gap-1.5">
+                      <CircleAlert
+                        size={10}
+                        className={cn(
+                          'mt-0.5 shrink-0',
+                          adjustment.severity === 'warning' ? 'text-warning' : 'text-accent',
+                        )}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[10px] leading-4 text-fg">{adjustment.message}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[8.5px] text-faint">
+                          <span className="font-mono">{adjustment.ruleId}</span>
+                          {adjustment.sceneId ? (
+                            <Link
+                              to={`/videos/${video.id}/editor?scene=${encodeURIComponent(adjustment.sceneId)}`}
+                              className="text-accent hover:underline"
+                            >
+                              第 {adjustment.sceneOrder ?? '?'} 镜 · 去编辑器
+                            </Link>
+                          ) : null}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Panel>
+          ) : null}
+
+          {openQuestions.length > 0 ? (
+            <Panel>
+              <PanelHeader title="开放问题" description="导演未能从已核验事实回答的问题" />
+              <ul className="space-y-1.5 px-3.5 pb-3.5">
+                {openQuestions.map((question) => (
+                  <li key={question} className="flex items-start gap-1.5 text-[10px] leading-4 text-muted">
+                    <span className="mt-[3px] size-1 shrink-0 rounded-full bg-faint" />
+                    {question}
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ) : null}
+
+          <Panel>
+            <button
+              type="button"
+              className="flex w-full items-center justify-between px-3.5 py-2.5 text-left"
+              aria-expanded={generationsOpen}
+              onClick={() => setGenerationsOpen((open) => !open)}
+            >
+              <span className="text-[11px] font-medium text-fg">生成记录</span>
+              <span className="text-[9px] text-faint">
+                {generationsOpen ? '收起' : '时间 · 来源 · 模型 · 费用'}
+              </span>
+            </button>
+            {generationsOpen ? (
+              <div className="px-3.5 pb-3.5">
+                <Suspense fallback={<p className="text-[10px] text-faint">正在加载生成记录…</p>}>
+                  <DirectorGenerationsPanelByVideo videoId={video.id} />
+                </Suspense>
+              </div>
+            ) : null}
           </Panel>
 
           <Panel>
@@ -580,6 +728,43 @@ function BriefDialog({ open, onClose, videoId }: { open: boolean; onClose: () =>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The lazy panel is a default export; this keeps JSX's props readable. */
+const DirectorGenerationsPanelByVideo = DirectorGenerationsPanel;
+
+/**
+ * The source of one assistant message (docs/17 §10.2). A legacy message
+ * written before 5E has no `generation` and is the rules engine's output —
+ * that is what `directorSourceLabel` returns `null` for, and what the
+ * 「模拟导演」 copy below says.
+ */
+function messageSourceName(message: DirectorMessage): string {
+  const label = directorSourceLabel(message);
+  if (label) return label;
+  return '规则草案';
+}
+
+/**
+ * docs/17 §10.2 · 策略调整 needs the *compiler's* findings, which live on the
+ * audit row. This reads the most recent row for the video; any failure returns
+ * `null` so the page simply shows no adjustments rather than stale ones.
+ */
+async function readLatestGeneration(
+  videoId: string,
+): Promise<DirectorGenerationSummaryV1 | null> {
+  try {
+    const { getDirectorClient } = await import('@asvs/state/director');
+    const { useWorkspaceSyncStore } = await import('@asvs/state');
+    const client = await getDirectorClient(useWorkspaceSyncStore.getState().config.baseUrl);
+    const generations = await client.listGenerations(
+      useWorkspaceSyncStore.getState().config.workspaceId,
+      videoId,
+    );
+    return generations[0] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function buildQuickCommands(video: VideoProject, features: Feature[]): string[] {

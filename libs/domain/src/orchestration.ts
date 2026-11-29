@@ -891,6 +891,29 @@ export interface ClaimGateEvaluation {
 }
 
 /**
+ * Effective publishable eligibility of one claim.
+ *
+ * Claims persisted before 4D carry only `status`, so the mapping is fail-closed:
+ * anything that is not explicitly qualified or verified blocks. Extracted so
+ * the 5E director facts/policy layer computes exactly the same value as
+ * `verify_claims` instead of keeping a second, drifting copy.
+ */
+export function resolveClaimPublishEligibility(claim: Claim): ClaimPublishEligibility {
+  return (
+    claim.eligibility ??
+    (claim.status === 'stale'
+      ? 'blocked_stale'
+      : claim.status === 'rejected'
+        ? 'blocked_rejected'
+        : claim.status === 'supported'
+          ? 'needs_qualification'
+          : claim.status === 'verified'
+            ? 'publishable'
+            : 'blocked_unverified')
+  );
+}
+
+/**
  * The 5A `verify_claims` rule. A claim blocks the render when the 4D
  * publishability evaluator marked it `blocked_*`. Claims persisted before 4D
  * carry only `status`, so `stale` / `rejected` are treated as blocking too —
@@ -900,17 +923,7 @@ export function evaluateClaimGate(claims: Claim[]): ClaimGateEvaluation {
   const blocked: ClaimGateBlockedClaim[] = [];
   const warnings: ClaimGateBlockedClaim[] = [];
   for (const claim of claims) {
-    const eligibility: ClaimPublishEligibility | undefined =
-      claim.eligibility ??
-      (claim.status === 'stale'
-        ? 'blocked_stale'
-        : claim.status === 'rejected'
-          ? 'blocked_rejected'
-          : claim.status === 'supported'
-            ? 'needs_qualification'
-            : claim.status === 'verified'
-              ? 'publishable'
-              : 'blocked_unverified');
+    const eligibility: ClaimPublishEligibility = resolveClaimPublishEligibility(claim);
     if (BLOCKING_ELIGIBILITIES.includes(eligibility)) {
       blocked.push({
         claimId: claim.id,

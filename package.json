@@ -18,6 +18,7 @@
     "export:verify": "nx run api:verify-audio-export",
     "gate2:verify": "nx run api:verify-capture-orchestration",
     "qa:verify": "nx run api:verify-qa-privacy",
+    "director:verify": "nx run api:verify-ai-director",
     "build": "nx build web-studio",
     "budget": "node scripts/check-bundle-budget.mjs",
     "lint": "nx run-many -t lint",

@@ -22,6 +22,20 @@ const alias = [
     find: /^@asvs\/features-production\/(.+)$/,
     replacement: path.join(workspaceRoot, 'libs/features/production-suite/src/$1'),
   },
+  // Step 5E sub-modules are imported lazily by name so Vite emits them as
+  // their own chunks (`libs/state/src/index.ts` explains why). They must come
+  // before the `@asvs/state` string alias, which prefix-matches and would
+  // otherwise rewrite `@asvs/state/director` to `.../index.ts/director`.
+  {
+    find: /^@asvs\/state\/(director|director-actions|director-source)$/,
+    replacement: path.join(workspaceRoot, 'libs/state/src/$1.ts'),
+  },
+  // Step 5E · the director contract is imported by subpath so it never rides
+  // along on `export *` from the domain barrel (red line 1).
+  {
+    find: /^@asvs\/domain\/director$/,
+    replacement: path.join(workspaceRoot, 'libs/domain/src/director.ts'),
+  },
   { find: '@asvs/domain', replacement: path.join(workspaceRoot, 'libs/domain/src/index.ts') },
   { find: '@asvs/ports', replacement: path.join(workspaceRoot, 'libs/ports/src/index.ts') },
   {

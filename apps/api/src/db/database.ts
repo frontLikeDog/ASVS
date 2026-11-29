@@ -407,6 +407,63 @@ const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 9,
+    up(db) {
+      // Step 5E · AI Director generation audit (WP-13). Append-only: every
+      // generation gets a row, including the ones that fell back, so "why did
+      // this degrade" is answerable without application logs.
+      //
+      // Never stored here: the API key, the prompt text, raw model output that
+      // failed validation, or any un-scanned workspace string. `draft_json` is
+      // the only model-derived payload and it was privacy-scanned first.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS director_generations (
+          id TEXT PRIMARY KEY,
+          workspace_id TEXT NOT NULL,
+          project_id TEXT NOT NULL,
+          video_id TEXT,
+          kind TEXT NOT NULL,
+          status TEXT NOT NULL,
+          fallback_reason TEXT,
+          idempotency_key TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          model TEXT NOT NULL,
+          synthetic INTEGER NOT NULL,
+          prompt_id TEXT NOT NULL,
+          prompt_version TEXT NOT NULL,
+          prompt_sha256 TEXT NOT NULL,
+          policy_version TEXT NOT NULL,
+          workspace_revision INTEGER NOT NULL,
+          input_digest TEXT NOT NULL,
+          output_sha256 TEXT,
+          attempts INTEGER NOT NULL,
+          repair_count INTEGER NOT NULL,
+          transport_retries INTEGER NOT NULL,
+          input_tokens INTEGER,
+          output_tokens INTEGER,
+          cost_micro_usd INTEGER,
+          cost_status TEXT NOT NULL,
+          latency_ms INTEGER NOT NULL,
+          redacted_secret_count INTEGER NOT NULL,
+          attempts_json TEXT NOT NULL,
+          findings_json TEXT NOT NULL,
+          draft_json TEXT,
+          result_json TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_director_gen_idem
+          ON director_generations(workspace_id, idempotency_key);
+
+        CREATE INDEX IF NOT EXISTS idx_director_gen_video
+          ON director_generations(workspace_id, video_id, created_at DESC);
+
+        CREATE INDEX IF NOT EXISTS idx_director_gen_day
+          ON director_generations(workspace_id, created_at);
+      `);
+    },
+  },
 ];
 
 function readUserVersion(db: DatabaseSync): number {

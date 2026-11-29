@@ -475,12 +475,27 @@ export const directorChangeSchema = z.object({
 });
 export type DirectorChange = z.infer<typeof directorChangeSchema>;
 
+/**
+ * Step 5E: where an assistant reply came from. Optional so every persisted
+ * video (and every Step 1–5D fixture) stays valid without a migration.
+ *
+ * The literal values are short on purpose: this schema is part of the initial
+ * bundle, so it must not drag the full director contract along with it.
+ */
+export const directorMessageGenerationSchema = z.object({
+  id: idSchema,
+  source: z.enum(['ai', 'ai_test', 'rules', 'rules_fallback']),
+  model: z.string().optional(),
+  promptVersion: z.string().optional(),
+});
+
 export const directorMessageSchema = z.object({
   id: idSchema,
   role: z.enum(['user', 'assistant', 'system']),
   text: z.string(),
   at: isoDateSchema,
   changes: z.array(directorChangeSchema).optional(),
+  generation: directorMessageGenerationSchema.optional(),
 });
 export type DirectorMessage = z.infer<typeof directorMessageSchema>;
 
