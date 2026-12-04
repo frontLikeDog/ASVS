@@ -1,5 +1,7 @@
 # 设计系统 · AI Software Video Studio
 
+> 状态：**当前实现基线**｜更新：2026-12-04｜基线版本：`main @ 1766fee`
+> 令牌与 `apps/web-studio/src/styles.css` 一致（浅色 `--accent` 实际为 `#4f6a00`）。
 > 气质：专业创作工作室（professional creative studio），不是通用后台，也不是营销落地页。
 > 优先级：深色模式打磨优先；浅色模式完整可用但克制。
 
@@ -26,7 +28,7 @@
 | `--fg` | `#F1F0EB` | `#1A1916` | 主文字（暖白，非纯白） |
 | `--muted` | `#9AA0AA` | `#5F5C54` | 次级文字 |
 | `--faint` | `#656B76` | `#8B877D` | 辅助、占位 |
-| `--accent` | `#D7F36A` | `#3E5B00`（文本）/ `#CBE95A`（底） | 主操作、进度、聚焦 |
+| `--accent` | `#D7F36A` | `#4F6A00` | 主操作、进度、聚焦 |
 | `--on-accent` | `#12150A` | `#FFFFFF` | 主按钮文字 |
 | `--ai` | `#A78BFA` | `#6D4AE0` | AI 语义 |
 | `--success` | `#5BD6A2` | `#137A50` | 已验证、成功 |

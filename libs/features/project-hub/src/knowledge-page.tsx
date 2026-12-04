@@ -756,17 +756,20 @@ function FeatureDetail({
     summary: feature.summary,
     category: feature.category,
     status: feature.status,
+    demoRoute: feature.demoRoute,
   });
 
   const relatedVideos = videos.filter((video) => video.scenes.some((scene) => scene.featureId === feature.id));
 
   const save = () => {
     if (!draft.name.trim()) return;
+    const demoRoute = draft.demoRoute.trim();
     updateFeature(feature.id, {
       name: draft.name.trim(),
       summary: draft.summary.trim(),
       category: draft.category.trim() || feature.category,
       status: draft.status,
+      demoRoute: demoRoute.startsWith('/') ? demoRoute : demoRoute ? `/${demoRoute}` : '',
       userConfirmed: true,
     });
     setEditing(false);
@@ -828,6 +831,16 @@ function FeatureDetail({
                     </Select>
                   </Field>
                 </div>
+                <Field
+                  label="演示路由"
+                  hint="Gate 2「按路由聚焦」会从 baseUrl 直达这个路径；留空表示该功能没有可演示入口"
+                >
+                  <Input
+                    value={draft.demoRoute}
+                    placeholder="/demo/boards/atlas"
+                    onChange={(event) => setDraft({ ...draft, demoRoute: event.target.value })}
+                  />
+                </Field>
               </div>
             ) : (
               <>
@@ -849,7 +862,7 @@ function FeatureDetail({
           <div className="flex shrink-0 gap-1">
             {editing ? (
               <>
-                <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setDraft({ name: feature.name, summary: feature.summary, category: feature.category, status: feature.status }); }}>
+                <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setDraft({ name: feature.name, summary: feature.summary, category: feature.category, status: feature.status, demoRoute: feature.demoRoute }); }}>
                   取消
                 </Button>
                 <Button variant="primary" size="sm" onClick={save}>

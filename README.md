@@ -1,8 +1,10 @@
 # AI Software Video Studio（ASVS）
 
-一个前端优先、可完整走通的产品视频工作台：把可信的软件事实（功能、Claim、证据）变成可编辑、可生产、可审核的视频工程。
+一个由工作台、本机 API 与隔离 worker 组成的产品视频流水线：把可信的软件事实（功能、Claim、证据）变成可编辑、可生产、可审核、可交付的视频工程。
 
-当前版本包含三部分：可交互的商业级前端原型、真实可运行的渲染切片，以及真实可运行的录屏切片。项目、知识、分镜、审核与导出数据会真实写入浏览器本地存储；AI 模型、浏览器内的配音预览与 Web 内导出仍是明确标注的模拟能力。渲染切片通过 CLI 把固定 Storyboard 用 Remotion 真实渲染成可播放的 30 秒 MP4，并输出 SHA256 回执与 ffprobe 校验结果（见 [docs/11](docs/11-RENDER-SLICE.md)）。录屏切片用已批准的 DemoPlan 驱动 Playwright 录制 web-studio 自身，断言全部通过后才写回执，并把真实片段接回渲染管线（见 [docs/12](docs/12-CAPTURE-SLICE.md)）。服务端编排切片把生产运行迁到 SQLite 队列 + 独立 worker 子进程：崩溃或 API 重启后按 checkpoint 续跑，审核页可下载真实 MP4（见 [docs/13](docs/13-ORCHESTRATION-SLICE.md)）。配音与交付包切片把成片升级为可交付包：真实旁白音轨（H.264 + AAC）、同步 SRT，以及 Gate 3 审核通过后的 MP4 + SRT + manifest 下载与 SHA256 回执（见 [docs/14](docs/14-AUDIO-EXPORT-SLICE.md)）。
+当前版本是一条**服务端可端到端跑通**的产品视频流水线：真实 GitHub 只读接入 → Claim 核验 → 真实 AI 导演（LLM 只提案、编译器定案）→ Gate 2 审批 → Playwright 真实录屏 → 独立 QA 双门禁 → 带旁白音轨的 MP4 + SRT + manifest 交付包。生产运行由 SQLite 队列 + 独立 worker 子进程推进，崩溃或 API 重启后按 checkpoint 续跑。浏览器内仍保留一套明确标注的模拟能力（模拟 DAG、页面内预览、Web 内 MP4/WebM 导出），与真实能力在 UI 上分别标注。
+
+各切片的真实验收记录：[渲染](docs/11-RENDER-SLICE.md) · [录屏](docs/12-CAPTURE-SLICE.md) · [编排](docs/13-ORCHESTRATION-SLICE.md) · [配音交付](docs/14-AUDIO-EXPORT-SLICE.md) · [Gate 2](docs/15-CAPTURE-GATE2-SLICE.md) · [QA/隐私](docs/16-QA-PRIVACY-GATE-SLICE.md) · [AI 导演](docs/17-AI-DIRECTOR-SLICE.md)。路线图与下一迭代见 [docs/09](docs/09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)。
 
 ---
 
@@ -13,7 +15,8 @@
 - **四类视频模式**：版本更新、产品宣传、功能教程、社交短片，统一进入 Brief → Director → Storyboard → Editor。
 - **真实 AI Director（服务端 LLM）**：接上服务端后，新建策划与聊天改稿都走真实模型（任意 OpenAI 兼容 `/v1/chat/completions`）；模型只输出一个窄草案，Claim 可发布性、素材、镜头 ID、时长与录屏资格全部由服务端编译器从 SQLite 工作区重算，模型说什么都改不了 `Claim.eligibility`。未配置供应商、离线或校验失败时退回规则草案，并**如实标注**「AI 导演未配置」/「AI 未通过校验，需人工确认」，绝不冒充 AI 生成。详见 [docs/17](docs/17-AI-DIRECTOR-SLICE.md)。
 - **可编辑分镜与时间线**：拖拽 / 键盘排序、字幕与时长编辑、画面预览、播放头、撤销 / 重做、自动保存。
-- **确定性生产监控**：8 步 DAG，支持成功、失败重试、人工审批 Gate、暂停 / 取消与 4× 加速；没有随机假进度。
+- **确定性生产监控**：浏览器内 8 步模拟 DAG，支持成功、失败重试、人工审批 Gate、暂停 / 取消与 4× 加速；没有随机假进度。
+- **服务端真实编排（11 步）**：`freeze_input → verify_claims → plan_demo → capture_demo → qa_capture → prepare_media → synthesize_voice → generate_subtitles → render_video → qa_final → register_artifacts`。Gate 2 审批 DemoPlan 后由独立子进程驱动 Playwright 真实录屏，断言全过才回填渲染输入；5D 独立 QA 双门禁；SQLite 队列 + checkpoint 续跑。详见 [docs/13](docs/13-ORCHESTRATION-SLICE.md) 与 [docs/15](docs/15-CAPTURE-GATE2-SLICE.md)。
 - **有牙齿的审核**：证据过期、待验证声明、敏感信息、禁用表述、品牌缺失、生产版本不一致都会阻断或提醒。
 - **真实文件导出**：工程 JSON 与 SRT 字幕通过 Blob 真实下载；`pnpm render:fixture` 用 Remotion 真实渲染 30 秒 MP4 并写回执 / 清单（CLI，不在 Web UI 内）；服务端模式开启旁白后，审核页可下载带 AAC 音轨的 MP4 + SRT + manifest 交付包（SHA256 校验）；Web 内的 MP4 / WebM 仍只展示模拟任务状态。
 - **品牌与设置**：品牌字标、主辅色、字体、视觉风格、片头 / CTA 实时预览；品牌变更会使已审核视频失效并需要重新审核。
@@ -137,8 +140,8 @@ pnpm director:verify   # 17 项：非法输出修复/降级、12 个注入夹具
 | AI 导演 | `/videos/:videoId/director` | 自然语言修改、变更清单、快捷命令、脚本确认 | 是 |
 | 分镜工作室 | `/videos/:videoId/storyboard` | 拖拽 / 上下移动、增删镜头、编辑字幕 / 时长 / 视觉、素材与审核状态 | 是 |
 | 视频编辑器 | `/videos/:videoId/editor` | 播放 / 定位、时间线、字幕、画幅、模板、撤销 / 重做、快捷键 | 是 |
-| 生产监控 | `/videos/:videoId/production` | 场景选择、启动、暂停 / 继续、取消、重试、审批 Gate、加速、日志 | 是，运行与视频阶段 |
-| 审核与导出 | `/videos/:videoId/review` | 8 项检查、批准 / 退回、格式与分辨率、真实 JSON / SRT 下载、模拟 MP4 / WebM | 是，审核与导出记录 |
+| 生产监控 | `/videos/:videoId/production` | 浏览器模拟 DAG（场景、暂停 / 取消 / 重试 / 加速）；服务端真实编排（Gate 2 审批、录屏证据、失败截图、下载 MP4 / SRT / manifest） | 是，运行与视频阶段 |
+| 审核与导出 | `/videos/:videoId/review` | 8 项检查、批准 / 退回、独立 QA 报告、Gate 3 交付包下载；Web 内 JSON / SRT 真实、MP4 / WebM 模拟 | 是，审核与导出记录 |
 | 设置与品牌 | `/projects/:projectId/settings` | 品牌套件、项目信息、来源同步、重置演示数据 | 是 |
 | 404 | 任意未知路径 | 回到概览 / 查看项目 | 否 |
 
@@ -166,8 +169,8 @@ pnpm director:verify   # 17 项：非法输出修复/降级、12 个注入夹具
 
 ```text
 apps/web-studio                 React + Vite + React Router 应用壳与路由
-apps/api                        Fastify + node:sqlite：工作区 GET/PUT、运行状态、导出
-libs/domain                     Zod Schema、时间线、生产蓝图、渲染 IR、SRT / JSON 序列化、工作区版本迁移
+apps/api                        Fastify + node:sqlite：工作区、知识 / PR 发现、编排（11 步 + Gate 2/3）、AI 导演、TTS、QA
+libs/domain                     Zod Schema、时间线、生产蓝图、渲染 IR、DemoPlan / 导演 / QA 契约（子路径）、SRT / JSON 序列化
 libs/ports                      服务与持久化接口（知识、录屏、导演、导出、时钟、工作区仓库）
 libs/adapters-http              浏览器端 HTTP 工作区仓库（fetch）
 libs/render                     Remotion composition、主题与场景组件（纯函数、无网络）
@@ -210,7 +213,8 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 | 视频策划、Brief、分镜、字幕、时长、顺序 | 真实写入 store，支持撤销 / 重做 |
 | 时间驱动的模拟预览与播放头 | 基于镜头时长的本地时间轴，无真实视频解码 |
 | AI Director（真实 LLM / 测试模型 / 规则草案三态） | 同步开启且服务端配置了模型时走真实 LLM；e2e 与离线演示用显式标注的 `deterministic_test`（UI 显示「测试模型（非真实 AI）」）；未配置或校验失败时至多按规则草案执行，徽标写明「需人工确认」。无论哪条路径，Claim 资格都由服务端确定性编译（`pnpm director:verify`，见 [docs/17](docs/17-AI-DIRECTOR-SLICE.md)） |
-| 生产 DAG 状态机 | 前端真实状态机；执行过程为模拟 |
+| 生产 DAG 状态机 | 浏览器内是前端真实状态机 + 模拟执行；服务端是 11 步真实编排（SQLite 队列 + 子进程） |
+| Gate 2 真实录屏与 5D 独立 QA | 审批绑定 planDigest，修改即作废旧审批；Playwright 子进程执行语义 selector 计划，断言全过才回填；`qa_capture` / `qa_final` 独立于导演做隐私、事实与内容检查（`pnpm gate2:verify`、`pnpm qa:verify`） |
 | 审核检查、批准 / 退回、版本失效 | 真实规则与持久化；接入真实仓库后按 `Claim.eligibility` 与 AC-09 上游变更自动失效 |
 | 工程 JSON / SRT 下载 | 真实生成文件并通过浏览器下载 |
 | 工作区同步与备份 | 可选启用本机 Fastify + SQLite；两个浏览器实例共享同一工作区；完整工作区 JSON 可导出、导入到全新浏览器 |
@@ -228,7 +232,7 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 | --- | --- |
 | 演示项目来源同步 / 未配置凭证降级 | 内置 `demo: true` 演示项目（如 `Lumen Analytics`）与无源码 AC-08 文档入门仍使用本地确定性模拟；未在 `apps/api/.env.local` 配置 GitHub App 凭证时，真实接入诚实提示 503，绝不伪造已连接状态 |
 | AI 模型调用 / Mastra / Agent 运行时 | **仅 AI 导演**会调用外部模型（OpenAI 兼容接口，凭证只放 `.env.local` 或进程环境，绝不入库）。未配置 `ASVS_DIRECTOR_PROVIDER=openai_compatible` 时完全不发请求，路由 503 且前端标注「AI 导演未配置」。已实测 `response_format: json_schema`（`strict`）可用，`deepseek-v4.1-flash` 能产出通过校验的可渲染分镜。其余能力仍是确定性规则：PR 分类、Demo Planner、QA 门禁、规则草案导演都不调用模型。不引入 Mastra / LangChain 等 Agent 框架，模型**没有任何工具** |
-| Web UI 内的录屏 / 生产执行 | 生产监控的「模拟 DAG」仍是浏览器内模拟，不启动浏览器或录制；服务端模式走真实的 SQLite 队列 + 子进程渲染，但只有 5 个编排步骤（不含录屏步骤）；真实录屏只能通过 CLI `pnpm capture:demo` 触发 |
+| Web UI 内的录屏 / 生产执行 | 生产监控的「模拟 DAG」仍是浏览器内模拟，不启动浏览器或录制；**服务端模式**走真实的 11 步编排（含 `plan_demo` / `capture_demo` / `qa_capture`）：Gate 2 审批后由独立 browser-worker 子进程真实录屏。CLI `pnpm capture:demo` 是可独立重跑的同一条链路 |
 | 配音 / TTS（浏览器内） | 浏览器预览与 Web 内导出仍只有文本与时间轴，不播放或生成音频；**服务端模式**已能合成旁白并产出带 AAC 音轨的 MP4。离线确定性测试音色（`ASVS_TTS_PROVIDER=deterministic_test`）明确标注 `测试合成音轨 · 非真人配音`；未配置 TTS 时服务端 fail-closed（503），绝不静默降级为无声 |
 | Web 内 FFmpeg / Remotion / 服务端渲染 | Web UI 只发起任务与展示产物，Worker 在服务端；CLI `workers/render-worker` 与 `apps/api` 编排器均已能真实渲染（见 §7、docs/11、docs/13） |
 | Web 内 MP4 / WebM 导出 | 仅任务状态与进度，不产生媒体文件；CLI 样片是真实文件 |
@@ -247,12 +251,12 @@ workers/browser-worker          CLI：DemoPlan → Playwright 录屏 / 断言 / 
 
 > 全量数字为 **`--skip-nx-cache` 真实重跑**得到，不是 Nx 缓存命中。CI 中同样禁用缓存。
 
-### 当前全量（2026-11-29，含 Step 5E）
+### 当前全量（2026-12-04，含 Step 5E）
 
 | 项 | 结果 |
 | --- | --- |
-| 单元 / 集成测试 | **81 个文件 / 857 用例**全绿（15 个项目） |
-| E2E | **57 passed** |
+| 单元 / 集成测试 | **81 个文件 / 864 用例**全绿（14 个有 test target 的项目） |
+| E2E | **57 passed**（19 个 spec 文件） |
 | AI Director | `pnpm director:verify` **17/17**（本机接入真实供应商；CI 中 #17 为 SKIPPED） |
 | 配音与交付（5B） | `pnpm export:verify` 20/20 |
 | Gate 2（5C） | `pnpm gate2:verify` 19/19 |
@@ -370,7 +374,7 @@ pnpm discovery:verify   # 真仓索引 → PR 发现 → AC-02 / AC-03 / AC-09 �
 pnpm test:e2e
 ```
 
-- **38 个测试全部通过（1.9 分钟），桌面 1440×900 + 平板 768×1024 + 移动端 390×844**
+- **57 个测试全部通过（19 个 spec 文件），桌面 1440×900 + 平板 768×1024 + 移动端 390×844**
 - 覆盖：
   - 工作台加载、无运行时 console error
   - 六步入门完成初始化并落地知识中心
@@ -450,16 +454,16 @@ pnpm build
 
 ---
 
-## 9. 后续建议
+## 9. 后续建议（P1 端到端试点与基线）
 
-1. **性能**：路由懒加载、`manualChunks` 与 bundle budget 已落地；下一步是把 mock-services / 种子数据从初始状态中按需加载，并对图表等重组件继续下沉。
-2. **无障碍**：`Field` 已自动关联直接表单控件，axe 扫描已加入 E2E；下一步为移动端抽屉补 `inert` 与焦点回收，并补齐 `aria-describedby`。
-3. **测试**：移动端（390×844）与平板（768×1024）项目、`prefers-reduced-motion` 与 axe 用例已加入；下一步是关键页面视觉快照。
-4. **品牌传播**：品牌变更时提供“同步更新片尾 CTA”的可选操作，并在审核中显示差异，而不是只让审核失效。
-5. **数据边界**：v1→v2 迁移、整工作区导入 / 导出与可选 SQLite 同步已落地；下一步是鉴权 / 租户隔离、媒体随备份迁移，以及把运行调度搬到服务端。
-6. **服务抽象**：`mock-services` 已收敛到 `libs/ports` 接口；下一步接真实适配器：GitHub App、知识索引、Agent 运行时、渲染队列；在真实文件存在前，导出状态不得宣称完成。
-7. **渲染工程化**：把 CLI 切片接入任务队列与对象存储，补音频、字体打包、渲染耗时与成功率基线；之后再考虑局部重渲染与转场。
-8. **产品化**：项目级权限、审阅评论、版本对比、发布渠道与真实 CDN；这些都需要后端与明确的安全模型，不应在前端伪造。
+技术切片（Step 0–5E）已经完成，下一迭代转向**验证产品假设**而不是继续加能力。完整验收标准见 [docs/09](docs/09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md) §3。
+
+1. **P1-1 真实站点试点**：让 `web_studio_route_focus` 模板经 `Feature.demoRoute` 指向真实 staging URL（目前 UI 只能编辑名称 / 摘要 / 分类 / 状态），并把 staging origin 加入服务端 allowlist，用真实外部站点跑通 Gate 2 录屏。
+2. **P1-2 真实商用 TTS**：替换 `deterministic_test`，接入真实供应商并重跑 `pnpm export:verify`；在此之前持续标注 `测试合成音轨 · 非真人配音`。
+3. **P1-3 渲染与成本基线**：采集成功率、耗时分布、单成片成本（渲染 / TTS / LLM），补上 `unknown` 的成本字段。
+4. **P1-4 三个真实项目试点**：用 3 个真实 PR 走完知识 → 导演 → 录屏 → 交付包，记录人工修改分钟数与失败原因。
+5. **P1-5 用户验证**：5–8 名目标用户访谈，回答 [docs/01](docs/01-PRODUCT-VISION-AND-STRATEGY.md) §10 的五个问题。
+6. **技术债**（P1 并行清理）：见 §8 第 1、4、5 条与 [docs/09](docs/09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md) 的 D-1..D-9 表；AC-05（局部重渲染）在实现前保持“未验收”。
 
 ---
 
@@ -473,10 +477,9 @@ pnpm build
 - [Agent 工作流](docs/06-AGENT-WORKFLOWS-AND-ORCHESTRATION.md)
 - [录屏、渲染与编辑器](docs/07-VIDEO-CAPTURE-RENDER-AND-EDITOR.md)
 - [安全、证据与 ATVG2](docs/08-SECURITY-EVIDENCE-AND-ATVG2-INTEGRATION.md)
-- [实施路线与验收](docs/09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)
+- [实施路线、验收标准与下一迭代（docs/09）](docs/09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)
 - [ADR-001 API 框架：Fastify](docs/adr/ADR-001-api-framework-fastify.md)
 - [ADR-008 工作区存储：SQLite](docs/adr/ADR-008-sqlite-workspace-storage.md)
-- [下一阶段排期与迭代建议](docs/10-NEXT-PHASE-PLAN.md)
 - [真实渲染切片（Step 1 验收记录）](docs/11-RENDER-SLICE.md)
 - [真实录屏切片（Step 2 验收记录）](docs/12-CAPTURE-SLICE.md)
 - [服务端编排切片（Step 5A 验收记录）](docs/13-ORCHESTRATION-SLICE.md)
@@ -485,12 +488,8 @@ pnpm build
 - [独立 QA 与隐私守门切片（Step 5D 验收记录）](docs/16-QA-PRIVACY-GATE-SLICE.md)
 - [真实 AI Director 切片（Step 5E 规格 + 验收记录）](docs/17-AI-DIRECTOR-SLICE.md)
 - UX 文档：
-  - [前端体验计划](docs/ux/FRONTEND-EXPERIENCE-PLAN.md)
   - [信息架构](docs/ux/INFORMATION-ARCHITECTURE.md)
   - [设计系统](docs/ux/DESIGN-SYSTEM.md)
-  - [用户旅程](docs/ux/USER-JOURNEYS.md)
-  - [Mock 数据策略](docs/ux/MOCK-DATA-STRATEGY.md)
-  - [UX 验收清单](docs/ux/UX-ACCEPTANCE-CHECKLIST.md)
 
 ---
 
@@ -499,22 +498,25 @@ pnpm build
 ```text
 apps/web-studio/
   src/               应用壳、路由、侧栏、顶栏、命令面板、Demo 弹窗
-  e2e/               Playwright 配置、38 个桌面 / 移动端 / 平板 / 无障碍 / 动效 / 真实知识闭环用例
+  e2e/               Playwright 配置、57 个桌面 / 移动端 / 平板 / 无障碍 / 动效 / 真实知识闭环用例
+apps/api/            Fastify 服务：工作区、知识 / PR 发现、11 步编排、AI 导演、TTS、QA
 libs/
-  domain/            时间线、Schema、生产蓝图、渲染 IR、序列化
+  domain/            Schema、时间线、渲染 IR、DemoPlan / 导演 / QA 契约（子路径）
+  ports/             服务与持久化接口
+  adapters-http/     浏览器端 HTTP 适配器
   render/            Remotion composition、主题与场景组件
   mock-data/         固定演示数据
-  mock-services/     确定性模拟服务
-  state/             Zustand 工作区、UI 状态与持久化迁移
+  mock-services/     确定性模拟服务（实现 ports）
+  state/             Zustand 工作区、UI 状态、持久化迁移、服务端客户端
   ui/                设计系统与场景预览
-  features/          三条产品线页面
+  features/          project-hub / video-studio / production-suite
 workers/
-  render-worker/     CLI 渲染 worker、黄金 fixture 与 ffprobe 校验
-  browser-worker/    CLI 录屏 worker、DemoPlan 执行器、安全探针与回执校验
-scripts/             bundle budget、边界反向验证、渲染产物复核
-docs/                产品、架构与 UX 文档
+  render-worker/     Remotion 渲染 worker（子进程）、ffprobe 校验、checkpoint 续跑
+  browser-worker/    Playwright 录屏 worker、DemoPlan 执行器、allowlist 与回执校验
+scripts/             bundle budget、边界反向验证、渲染 / 录屏产物复核
+docs/                01–09 基线、11–17 切片验收、adr/、ux/
 ```
 
 ---
 
-**一句话总结**：这是一个把“可信软件事实 → 可审阅视频工程”完整走通的前端工作台，并用一个 CLI 渲染切片证明 Storyboard 能变成带 SHA256 回执的真实 MP4；它真实保存、真实校验、真实导出工程与字幕，同时诚实地说清楚哪些能力仍是模拟。
+**一句话总结**：这是一个把“可信软件事实 → 可审阅视频工程 → 带旁白的交付包”端到端跑通的工作台——真实 GitHub 接入、真实 AI 导演（模型只提案）、Gate 2 真实录屏、独立 QA、真实 MP4 + SRT + manifest；浏览器内模拟能力与真实能力分别标注，未实现的局部重渲染与多画幅明确不做承诺。

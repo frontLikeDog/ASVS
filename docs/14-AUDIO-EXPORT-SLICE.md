@@ -248,4 +248,4 @@ pnpm test:e2e
 - [docs/06 Agent 工作流](06-AGENT-WORKFLOWS-AND-ORCHESTRATION.md)：§5 可恢复执行、故障测试
 - [docs/07 渲染](07-VIDEO-CAPTURE-RENDER-AND-EDITOR.md)：§7 旁白与字幕、ffprobe 门禁
 - [docs/11 渲染切片](11-RENDER-SLICE.md) / [docs/12 录屏切片](12-CAPTURE-SLICE.md) / [docs/13 服务端编排切片](13-ORCHESTRATION-SLICE.md)：本切片复用的 worker、编排与产物格式
-- [docs/10 下一阶段计划](10-NEXT-PHASE-PLAN.md)：§7B 切片状态
+- [docs/09 路线图](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)：Step 5B 状态

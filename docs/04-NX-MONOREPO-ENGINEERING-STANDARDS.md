@@ -1,6 +1,10 @@
 # 04 · Nx + pnpm Monorepo 工程规范
 
-> Draft v0.1｜这是**新工作区的落地规范**。命令按 Nx/pnpm 当前主流 CLI 设计；初始化时需以实际安装版本核验参数与生成器行为，锁定版本后更新本文。
+> 状态：**当前实现基线**｜更新：2026-12-04｜基线提交：`main @ 1766fee`
+>
+> ⚠️ 本文件 §3–§6 保留的是 2026-11-15 的**初始化设计稿**（目录名如 `apps/web`、`libs/contracts`、`tools/*`
+> 与实际仓库不一致）。**实际项目结构与标签以 §12 和 [docs/03](03-SYSTEM-ARCHITECTURE-AND-TECH-STACK.md) §4 为准**；
+> §7–§9 的约束（targets、测试分层、Agent 规范）仍然有效。
 
 ## 1. 目标
 
@@ -177,5 +181,33 @@ CI 最小门槛：格式、lint、typecheck、unit、contract、受影响 build�
 - API/Worker 之间通过版本化契约传输一个模拟 Job；
 - README 提供 Windows 与 Codespaces 的启动方式；
 - 不包含真实密钥、无效占位路径或未核验的“已完成”标记。
+
+## 12. 实际仓库结构（2026-12-04）
+
+```text
+apps/
+  web-studio/        React 19 + Vite 6；路由、应用壳、e2e/
+  api/               Fastify 5 + node:sqlite；director/ knowledge/ orchestration/ qa/ speech/ routes/
+workers/
+  browser-worker/    Playwright 录屏、DemoPlan 执行、allowlist、回执
+  render-worker/     Remotion 渲染、ffprobe、checkpoint 续跑
+libs/
+  domain/            Zod Schema、IR、时间线、编排契约、QA 契约、导演契约（子路径）
+  ports/             服务与仓储接口
+  adapters-http/     浏览器端 HTTP 适配器（工作区、知识、编排、导演）
+  render/            Remotion composition 与场景组件（纯函数）
+  mock-data/         固定种子
+  mock-services/     确定性模拟服务（实现 ports）
+  state/             Zustand store、持久化迁移、跨页 action
+  ui/                设计系统组件
+  features/          project-hub / video-studio / production-suite
+scripts/             boundary guard、bundle budget、渲染产物复核
+docs/                01–09 基线、11–17 切片验收、adr/、ux/
+```
+
+Targets：每个项目有 `lint` / `typecheck` / `test`（Nx `run-commands` + 统一 `vitest.config.ts`）；
+`api` 另有 `verify-*` 脚本目标；`render-worker` 有 `render-fixture`；`browser-worker` 有
+`capture-demo` / `repeat-capture` / `safety-check` / `plan-digest` / `verify-capture`。
+CI 用 `nx affected` 把工作分到 `code` / `e2e` / `render` / `capture` 四档（`.github/workflows/ci.yml`）。
 
 **关联文档**：03、05、06、09。

@@ -20,6 +20,30 @@ export type ServerModeAvailability = 'probing' | 'unavailable' | 'ready';
 const ACTIVE_STATUSES = new Set<OrchestrationRunV1['status']>(['queued', 'running', 'awaiting_approval']);
 const POLL_INTERVAL_MS = 1_500;
 
+/**
+ * Why the "start server render" button must stay disabled — one stable code
+ * per reason, in priority order. Each maps to a server-side 4xx/503 the UI can
+ * pre-empt, so a user never submits a run that is guaranteed to fail.
+ */
+export type StartBlockedReason =
+  | 'aspect_not_supported'
+  | 'no_real_demo_scenes'
+  | 'speech_unconfigured'
+  | null;
+
+export function resolveStartBlockedReason(input: {
+  aspect?: string;
+  captureEnabled: boolean;
+  realDemoSceneCount: number;
+  narrationEnabled: boolean;
+  speechUnavailable: boolean;
+}): StartBlockedReason {
+  if (input.aspect !== undefined && input.aspect !== '16:9') return 'aspect_not_supported';
+  if (input.captureEnabled && input.realDemoSceneCount === 0) return 'no_real_demo_scenes';
+  if (input.narrationEnabled && input.speechUnavailable) return 'speech_unconfigured';
+  return null;
+}
+
 export function isActiveServerRun(run: OrchestrationRunV1 | null | undefined): boolean {
   return Boolean(run && ACTIVE_STATUSES.has(run.status));
 }

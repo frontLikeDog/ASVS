@@ -2,7 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-11-27
-- 相关：docs/03 §11、docs/10 §7 S3-2、[ADR-008](ADR-008-sqlite-workspace-storage.md)
+- 相关：docs/03 §11、[docs/09](../09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)、[ADR-008](ADR-008-sqlite-workspace-storage.md)
 
 ## 背景
 

@@ -257,4 +257,4 @@ pnpm test:e2e
 - [docs/07 录屏与渲染](07-VIDEO-CAPTURE-RENDER-AND-EDITOR.md)：DemoPlan、Remotion 合成
 - [docs/08 安全](08-SECURITY-EVIDENCE-AND-ATVG2-INTEGRATION.md)：§3 SSRF 防护、§9 审批安全用例
 - [docs/12 录屏切片](12-CAPTURE-SLICE.md) / [docs/13 编排切片](13-ORCHESTRATION-SLICE.md) / [docs/14 配音与交付包切片](14-AUDIO-EXPORT-SLICE.md)：本切片复用的 worker、编排与产物格式
-- [docs/10 下一阶段计划](10-NEXT-PHASE-PLAN.md)：§7C 切片状态
+- [docs/09 路线图](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)：Step 5C 状态

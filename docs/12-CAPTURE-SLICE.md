@@ -1,7 +1,7 @@
 # 12 · 真实录屏切片（Step 2 验收记录）
 
 > 状态：**已执行**｜日期：2026-11-26｜分支：`feat/capture-slice`（待 PR 合并）
-> 对应计划：[docs/10 §6](10-NEXT-PHASE-PLAN.md)（S2-1 ~ S2-6）
+> 对应计划：[docs/09](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)（Step 2）
 > 结论先说：`workers/browser-worker` 用已批准的 DemoPlan 驱动 Playwright 录制 web-studio 自身，20 步（11 条 UI 断言 + 9 条交互）全部通过后才写 `CaptureReceipt`；同一计划重复 3 次通过率 100%；录屏 MP4 已进入 Step 1 渲染管线，产出 30 秒成片，且 `manifest` 同时记录素材与录屏文件的 SHA256。**Web UI 内的生产与导出仍然是模拟**，本切片是独立 CLI worker。
 
 ---
