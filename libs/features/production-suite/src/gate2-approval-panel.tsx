@@ -70,8 +70,14 @@ const TEMPLATE_OPTIONS: Array<{ value: DemoPlanTemplateId; label: string; hint: 
     label: '按路由聚焦',
     hint: '只聚焦单条演示路由，最短路径、最快出片',
   },
-  { value: 'custom', label: '自定义计划', hint: '审查者逐条编辑声明式步骤（仍禁止脚本/CSS）' },
 ];
+
+/**
+ * `custom` plans carry reviewer-provided steps and can only be created through
+ * the API (`customSteps`). The UI has no step editor yet, so it never offers
+ * `custom` as a choice — but a plan that already is `custom` must still show
+ * its real template here instead of a blank select.
+ */
 
 const RISK_TONE: Record<DemoPlanRiskLevel, 'success' | 'warn' | 'danger'> = {
   low: 'success',
@@ -401,6 +407,9 @@ export function Gate2ApprovalPanel({ api }: Gate2ApprovalPanelProps) {
                         disabled={busy}
                         onChange={(event) => setEditTemplate(event.target.value as DemoPlanTemplateId)}
                       >
+                        {plan.template === 'custom' ? (
+                          <option value="custom">自定义计划（由 API 提供步骤）</option>
+                        ) : null}
                         {TEMPLATE_OPTIONS.map((option) => (
                           <option key={option.value} value={option.value}>
                             {option.label}

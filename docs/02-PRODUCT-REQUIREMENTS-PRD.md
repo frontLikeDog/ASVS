@@ -1,6 +1,14 @@
 # 02 · 完整产品需求文档（PRD）
 
-> Draft v0.1｜范围：长期完整产品 + 首个可交付 MVP｜所有功能默认未实现。
+> 状态：**长期需求基线**｜更新：2026-12-04｜基线提交：`main @ 1766fee`
+> 范围：长期完整产品 + 首个可交付 MVP。US / AC 的**当前实现状态**见表下注记；
+> 未实现项不代表已排期，下一迭代见 [docs/09](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)。
+>
+> 实现状态速览（2026-12-04）：
+> US-01 部分（只读 GitHub 接入 ✅；staging URL 无专属表单，经 `Feature.demoRoute` 间接支持）
+> US-02 ✅ · US-03 ✅ · US-04 ✅（Gate 1 仅前端 stage）· US-05 ✅（需显式开启 capture）
+> US-06 部分（编辑 ✅，单镜头重生成 ❌）· US-07 部分（仅 16:9、无封面）· US-08 ❌（手动触发）。
+> AC-01/02/03/04/06/07/08/09/10 有真实验收；**AC-05 未验收**。
 
 ## 1. 用户故事与任务
 
@@ -135,3 +143,20 @@
 配音供应商与授权；对象存储提供商；云端/本地执行策略；品牌模板最小集合；第一批试点项目与验收样片；视频许可证和背景音乐授权。
 
 **关联文档**：01、03、05、06、07、08、09。
+
+---
+
+## 附录 · AC 实测状态（2026-12-04）
+
+| AC | 验证方式 | 状态 |
+|---|---|---|
+| AC-01 | `pnpm github:verify` 真实写阻断 403 | ✅ |
+| AC-02 | `discovery:verify` refactor PR → 0 Claim | ✅ |
+| AC-03 | `blocked_unverified` 守门 + 人工核验逐级放行 | ✅ |
+| AC-04 | `capture:demo` 失败留 report/PNG/trace | ✅ |
+| AC-05 | **无自动化测试**；每次生产全片渲染 | ❌ |
+| AC-06 | `orchestration:verify` SIGKILL 续跑 | ✅ |
+| AC-07 | `qa:verify` 真实 trace/PNG/OCR 阻断 | ✅ |
+| AC-08 | AC-08 无源码文档入门 E2E | ✅ |
+| AC-09 | 过期传播 + 视频失效测试 | ✅ |
+| AC-10 | `export:verify` MP4+SRT+manifest 哈希 | ✅ |

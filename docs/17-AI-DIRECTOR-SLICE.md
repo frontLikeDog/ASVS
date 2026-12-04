@@ -20,7 +20,7 @@ Failure tests:         §1.4（E1 / E2 / E3 各自的负向断言）
 Performance / cost:    §1.5（首屏 230 kB gzip；未配置供应商时 costStatus 如实为 not_billed/unknown）
 Known gaps:            §1.6（10 处与规格的偏差，逐条说明；接入真实供应商时挖出 3 个 bug）
 Decision:              PASS（17/17，含 #17 真实供应商冒烟）
-Next approved WP:      待定（docs/10 §8 起为 Step 4/5F 备选）
+Next approved WP:      P1 端到端试点与基线（docs/09 §3）
 ```
 
 ---
@@ -410,8 +410,7 @@ pnpm director:verify
 - [docs/02 产品需求](02-PRODUCT-REQUIREMENTS-PRD.md)：AI Director、AC-03 / AC-09
 - [docs/06 Agent 工作流](06-AGENT-WORKFLOWS-AND-ORCHESTRATION.md)：§4 结构化输出、§6 Prompt Injection、§9 交付标准
 - [docs/08 安全与证据](08-SECURITY-EVIDENCE-AND-ATVG2-INTEGRATION.md)：攻击面与凭证规则
-- [docs/09 实施路线](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)：WP-13、§11 评审模板
-- [docs/10 下一阶段计划](10-NEXT-PHASE-PLAN.md)：§7E 切片状态、§13 第 5 条已决
+- [docs/09 路线图](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)：Step 5E 状态、评审模板、下一迭代
 - [docs/14 配音与交付包](14-AUDIO-EXPORT-SLICE.md)：供应商适配器与预算 / 缓存范式
 - [docs/15 Gate 2 切片](15-CAPTURE-GATE2-SLICE.md)：`real_demo` 的下游消费条件
 - [docs/16 独立 QA 切片](16-QA-PRIVACY-GATE-SLICE.md)：隐私扫描器、夸大词规则、`SKIPPED` 诚实边界

@@ -2,7 +2,7 @@
 
 - 状态：已接受
 - 日期：2026-11-27
-- 相关：docs/10 §7 S3-3/S3-4/S3-5、[ADR-001](ADR-001-api-framework-fastify.md)
+- 相关：[docs/09](../09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)、[ADR-001](ADR-001-api-framework-fastify.md)
 
 ## 背景
 

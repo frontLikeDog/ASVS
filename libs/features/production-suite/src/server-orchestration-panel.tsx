@@ -40,6 +40,7 @@ import {
   formatArtifactSize,
   formatDurationMs,
   isActiveServerRun,
+  resolveStartBlockedReason,
   shortSha,
   type CaptureHealthView,
   type CaptureOptions,
@@ -108,7 +109,7 @@ function runProgressPercent(run: OrchestrationRunV1 | null): number {
 /**
  * Server-authoritative production panel.
  *
- * Renders the seven-step DAG the Fastify orchestrator actually executes, polls
+ * Renders the eleven-step DAG the Fastify orchestrator actually executes, polls
  * it while it runs, and keeps working after a reload (the run lives in SQLite,
  * not in this tab). The audio metadata shown here comes from the worker's own
  * ffprobe result in the manifest — never from the requested narration options.
@@ -116,10 +117,13 @@ function runProgressPercent(run: OrchestrationRunV1 | null): number {
 export function ServerOrchestrationPanel({
   api,
   realDemoSceneCount = 0,
+  aspect,
 }: {
   api: ServerOrchestrationApi;
   /** Scenes the video marks `real_demo`; the capture toggle is pointless at 0. */
   realDemoSceneCount?: number;
+  /** Video aspect; the server only renders 16:9 and rejects everything else. */
+  aspect?: string;
 }) {
   const pushToast = useUiStore((state) => state.pushToast);
   const { availability, run, detail, error, busy, steps, events } = api;
@@ -141,8 +145,17 @@ export function ServerOrchestrationPanel({
     : api.speech?.synthetic === true;
   const narrationEnabled = run?.input.narration?.enabled ?? api.narration.enabled;
   const speechUnavailable = api.speech !== null && !api.speech.configured;
-  // The server fails closed here; disabling the button just saves a round trip.
-  const captureBlocked = api.capture.enabled && realDemoSceneCount === 0;
+  // Every server-side fail-closed check is mirrored here, so the button is
+  // disabled for exactly the runs the server would refuse.
+  const startBlocked = resolveStartBlockedReason({
+    ...(aspect !== undefined ? { aspect } : {}),
+    captureEnabled: api.capture.enabled,
+    realDemoSceneCount,
+    narrationEnabled,
+    speechUnavailable,
+  });
+  const captureBlocked = startBlocked === 'no_real_demo_scenes';
+  const aspectBlocked = startBlocked === 'aspect_not_supported';
 
   const download = async (artifact: OrchestrationArtifactV1) => {
     setDownloading(true);
@@ -209,6 +222,14 @@ export function ServerOrchestrationPanel({
               <FactCard label="恢复策略" value="SIGKILL / API 重启后按 checkpoint 续跑" />
             </div>
 
+            {aspectBlocked ? (
+              <div className="flex items-start gap-1.5 rounded-sm border border-warn/25 bg-warn-soft/20 px-2.5 py-2 text-[9px] leading-5 text-warn">
+                <AlertTriangle size={10} className="mt-0.5 shrink-0" />
+                当前视频是 <span className="font-mono">{aspect}</span>，服务端渲染只支持 16:9，创建运行会返回 400
+                aspect_not_supported。请先在编辑器或分镜中把画幅改为 16:9。
+              </div>
+            ) : null}
+
             <NarrationOptionsPanel
               options={api.narration}
               onChange={api.setNarration}
@@ -236,13 +257,15 @@ export function ServerOrchestrationPanel({
                 variant="primary"
                 size="sm"
                 icon={<Server size={12} />}
-                disabled={busy || (narrationEnabled && speechUnavailable) || captureBlocked}
+                disabled={busy || startBlocked !== null}
                 onClick={() => void api.start()}
               >
                 {busy ? '正在创建…' : '启动服务端渲染'}
               </Button>
               <span className="text-[9px] text-faint">
-                {captureBlocked
+                {aspectBlocked
+                  ? `当前画幅 ${aspect} 不受支持：先把画幅改为 16:9。`
+                  : captureBlocked
                   ? '已启用真实录屏但没有 real_demo 镜头：服务端会以 400 no_real_demo_scenes 拒绝创建，不会静默跳过。'
                   : narrationEnabled && speechUnavailable
                     ? '未配置 TTS：旁白已启用时服务端会拒绝创建运行（503），不会静默降级为无声。'
@@ -739,7 +762,6 @@ function CaptureOptionsPanel({
               <option value="web_studio_knowledge_claim">4D 知识与声明验证</option>
               <option value="web_studio_tour">web-studio 巡览</option>
               <option value="web_studio_route_focus">按路由聚焦</option>
-              <option value="custom">自定义计划</option>
             </Select>
           </Field>
           <Field label="目标 baseUrl" hint="必须命中服务端 origin 白名单">

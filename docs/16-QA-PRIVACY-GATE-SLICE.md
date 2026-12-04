@@ -185,6 +185,5 @@ pnpm test:e2e
 - [docs/06 Agent 工作流](06-AGENT-WORKFLOWS-AND-ORCHESTRATION.md)：Independent QA 节点与 Gate 3
 - [docs/07 录屏、渲染与编辑器](07-VIDEO-CAPTURE-RENDER-AND-EDITOR.md)：§2 录屏脱敏、§9 四维质量门禁
 - [docs/08 安全与证据](08-SECURITY-EVIDENCE-AND-ATVG2-INTEGRATION.md)：§6 数据治理、§9 安全用例 8
-- [docs/09 实施路线](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)：WP-16
-- [docs/10 下一阶段计划](10-NEXT-PHASE-PLAN.md)：§7D 切片状态
+- [docs/09 路线图](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)：Step 5D 状态、评审模板
 - [docs/15 Gate 2 切片](15-CAPTURE-GATE2-SLICE.md)：本切片复用的录屏链路

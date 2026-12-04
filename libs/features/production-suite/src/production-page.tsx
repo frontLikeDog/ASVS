@@ -244,6 +244,7 @@ export function ProductionPage() {
           <ServerOrchestrationPanel
             api={serverApi}
             realDemoSceneCount={video.scenes.filter((scene) => scene.visualType === 'real_demo').length}
+            aspect={video.brief.aspect}
           />
           {!selectedRun ? (
             <Panel>

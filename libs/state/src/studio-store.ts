@@ -116,7 +116,10 @@ export interface StudioState extends StudioData {
   acceptKnowledgeSuggestion: (suggestionId: string) => boolean;
   rejectKnowledgeSuggestion: (suggestionId: string) => void;
   reverifyClaim: (claimId: string) => boolean;
-  updateFeature: (featureId: string, patch: Partial<Pick<Feature, 'name' | 'summary' | 'category' | 'status' | 'userConfirmed'>>) => void;
+  updateFeature: (
+    featureId: string,
+    patch: Partial<Pick<Feature, 'name' | 'summary' | 'category' | 'status' | 'userConfirmed' | 'demoRoute'>>,
+  ) => void;
 
   createVideo: (input: CreateVideoInput) => string;
   renameVideo: (videoId: string, title: string) => void;

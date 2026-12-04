@@ -1,5 +1,10 @@
 # 信息架构 · AI Software Video Studio
 
+> 状态：**当前实现基线**｜更新：2026-12-04｜基线版本：`main @ 1766fee`
+> 路由、页面结构与状态归属按仓库现状核对过。生产页现在同时包含
+> 「浏览器内模拟 DAG」与「服务端真实编排（11 步 + Gate 2 + QA）」两块，二者在 UI 上分别标注；
+> 本文 §4.8 描述的是前者，后者见 [docs/09](../09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md) 与 [docs/13](../13-ORCHESTRATION-SLICE.md)。
+
 ## 1. 三层结构
 
 ```text
@@ -39,7 +44,7 @@ L3 视频（生产上下文）
 | `/videos/:videoId/director` | AI Director | 协作修改 Brief / 卖点 / 脚本 / 分镜 | Storyboard |
 | `/videos/:videoId/storyboard` | Storyboard Studio | 逐镜编辑、排序、证据、时长 | Editor / Production |
 | `/videos/:videoId/editor` | Video Editor | 时间驱动预览与精修 | Production |
-| `/videos/:videoId/production` | Production Monitor | 启动 / 观察 / 控制模拟生产 | Review |
+| `/videos/:videoId/production` | Production Monitor | 启动 / 观察 / 控制模拟 DAG；在同一页启动服务端真实编排（Gate 2 / QA / 交付包） | Review |
 | `/videos/:videoId/review` | Review & Export | 事实、字幕、隐私检查与导出 | Library / 导出结果 |
 
 所有视频路由通过视频归属项目自动恢复项目上下文。不存在的 ID 显示可操作的 NotFound，而不是空白页。
@@ -175,7 +180,7 @@ L3 视频（生产上下文）
 - 中：检查清单（旁白完整性、字幕一致性、Claim 证据、敏感信息、品牌安全区、技术 QA）。
 - 右：审核动作（通过 / 退回修改 + 原因）、导出配置、导出任务列表。
 - 事实检查失败时，"通过审核"禁用并给出可操作路径；不提供"忽略"。
-- 导出：MP4 / WebM 为模拟任务；工程 JSON、字幕 SRT 为真实下载。明确标注。
+- 导出：浏览器内 MP4 / WebM 为模拟任务；工程 JSON、字幕 SRT 为真实下载；服务端编排通过 Gate 3 后，可下载真实 MP4 + SRT + manifest 交付包（SHA256 校验）。三者分别标注。
 
 ### 4.10 Brand & Settings
 
@@ -210,7 +215,7 @@ L3 视频（生产上下文）
 | 修改品牌色 / 模板 | 项目卡、视频缩略图、Editor 预览、Storyboard 缩略图、Review |
 | 生产完成 | 视频阶段、Dashboard 最近生产、Review 可用性 |
 | 审核退回 | 视频状态、Review 提示、Dashboard 待办 |
-| 模拟导出完成 | 视频状态、Library、导出列表、Dashboard 活动 |
+| 模拟导出完成 / 服务端交付包生成 | 视频状态、Library、导出列表、Dashboard 活动 |
 | 重置数据 | 全部回到种子状态并刷新 |
 
 ## 7. 空 / 加载 / 错误状态

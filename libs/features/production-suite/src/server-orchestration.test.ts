@@ -5,6 +5,7 @@ import {
   buildServerStepViews,
   checkpointLabel,
   isActiveServerRun,
+  resolveStartBlockedReason,
 } from './server-orchestration';
 
 const ISO = '2026-11-28T10:00:00.000Z';
@@ -164,5 +165,57 @@ describe('isActiveServerRun', () => {
     expect(isActiveServerRun(run({ status: 'succeeded' }))).toBe(false);
     expect(isActiveServerRun(run({ status: 'failed' }))).toBe(false);
     expect(isActiveServerRun(null)).toBe(false);
+  });
+});
+
+describe('resolveStartBlockedReason · 与服务端 fail-closed 一一对应', () => {
+  const ok = {
+    aspect: '16:9',
+    captureEnabled: false,
+    realDemoSceneCount: 0,
+    narrationEnabled: false,
+    speechUnavailable: false,
+  };
+
+  it('16:9 + 不录屏 + 不开旁白：可以启动', () => {
+    expect(resolveStartBlockedReason(ok)).toBeNull();
+  });
+
+  it('9:16 / 1:1 在创建前即被拦下（服务端会 400 aspect_not_supported）', () => {
+    expect(resolveStartBlockedReason({ ...ok, aspect: '9:16' })).toBe('aspect_not_supported');
+    expect(resolveStartBlockedReason({ ...ok, aspect: '1:1' })).toBe('aspect_not_supported');
+  });
+
+  it('未知画幅（未传）不预判，交给服务端裁决', () => {
+    const { aspect: _aspect, ...withoutAspect } = ok;
+    expect(resolveStartBlockedReason(withoutAspect)).toBeNull();
+  });
+
+  it('启用录屏但没有 real_demo 镜头：400 no_real_demo_scenes', () => {
+    expect(resolveStartBlockedReason({ ...ok, captureEnabled: true })).toBe('no_real_demo_scenes');
+    expect(
+      resolveStartBlockedReason({ ...ok, captureEnabled: true, realDemoSceneCount: 1 }),
+    ).toBeNull();
+  });
+
+  it('旁白开启但服务端未配置 TTS：503，不静默降级', () => {
+    expect(
+      resolveStartBlockedReason({ ...ok, narrationEnabled: true, speechUnavailable: true }),
+    ).toBe('speech_unconfigured');
+    expect(
+      resolveStartBlockedReason({ ...ok, narrationEnabled: false, speechUnavailable: true }),
+    ).toBeNull();
+  });
+
+  it('画幅问题优先于录屏与旁白（最先被修复）', () => {
+    expect(
+      resolveStartBlockedReason({
+        ...ok,
+        aspect: '9:16',
+        captureEnabled: true,
+        narrationEnabled: true,
+        speechUnavailable: true,
+      }),
+    ).toBe('aspect_not_supported');
   });
 });

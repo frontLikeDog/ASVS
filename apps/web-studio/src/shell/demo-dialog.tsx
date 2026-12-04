@@ -18,7 +18,7 @@ export function DemoDialog({ open, onOpenChange }: { open: boolean; onOpenChange
     >
       <DialogContent
         title="模拟能力与真实边界"
-        description="这个工作区是可交互的前端产品原型。所有业务数据都来自本地 Demo 快照，刷新后仍会保留；重置后可恢复初始状态。"
+        description="工作台数据默认来自本地 Demo 快照（刷新保留、可重置）；连接本机 API 后，生产运行、录屏、配音、渲染与 QA 都在服务端真实执行。"
         size="lg"
         footer={
           <>
@@ -62,7 +62,8 @@ export function DemoDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             <ul className="mt-2.5 space-y-2 text-[12px] leading-[18px] text-muted">
               <li>结构化知识、声明与证据的增删改查，跨页面同步。</li>
               <li>连接本机 API 后支持真实只读 GitHub App 接入、增量索引、PR 发现（AC-02）、核验审计（AC-03）与过期传播（AC-09）。</li>
-              <li>AI 导演只执行有限的确定性指令，并列出每一处变更。</li>
+              <li>AI 导演：连接服务端并配置 OpenAI 兼容供应商后走真实模型；模型只提案，Claim 可发布性与镜头结构由服务端编译器定案。未配置时退回规则草案并如实标注。</li>
+              <li>服务端真实编排：Gate 2 审批后由 browser-worker 真实录屏，独立 QA 双门禁，产出带旁白音轨的 MP4 + SRT + manifest 交付包（SHA256 校验）。</li>
               <li>分镜拖拽排序、时长编辑、字幕与画幅设置。</li>
               <li>时间驱动的预览、播放头、撤销 / 重做，刷新后保留。</li>
               <li>确定性生产状态机：成功、失败、重试、审批、取消。</li>
@@ -76,9 +77,9 @@ export function DemoDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             </h3>
             <ul className="mt-2.5 space-y-2 text-[12px] leading-[18px] text-muted">
               <li>GitHub 知识源：未配置本机 GitHub App 凭证或使用演示项目时为模拟；配置后可通过本机 API 真实只读接入。</li>
-              <li>AI 模型调用：本地确定性规则，不请求外部模型。</li>
-              <li>录屏、配音与渲染：模拟任务与进度，不生成音视频文件。</li>
-              <li>MP4 / WebM 导出：只有状态，不会伪造可播放成片。</li>
+              <li>浏览器内模拟 DAG：只在生产监控页推进，不启动浏览器、不生成音视频。</li>
+              <li>浏览器内配音与预览：没有音频播放；真实音轨只存在于服务端渲染的 MP4。</li>
+              <li>Web 内 MP4 / WebM 导出：只有任务状态，不会伪造可播放成片。</li>
               <li>上传、发布与真实审批流：未接入外部服务；工作区可写入本机 SQLite API。</li>
             </ul>
           </section>
@@ -98,7 +99,7 @@ export function DemoDialog({ open, onOpenChange }: { open: boolean; onOpenChange
         <Callout tone="warning" className="mt-2" title="关于导出的诚实说明">
           <span className="flex items-center gap-2">
             <Download size={12} />
-            工程 JSON 与 SRT 是真实生成并下载的文件；MP4/WebM 仅演示导出状态，不产生任何媒体文件。
+            工程 JSON 与 SRT 是真实生成并下载的文件；服务端 Gate 3 交付包是经 SHA256 校验的真实 MP4 + SRT + manifest；浏览器内 MP4/WebM 导出仅演示状态，不产生媒体文件。
           </span>
         </Callout>
       </DialogContent>

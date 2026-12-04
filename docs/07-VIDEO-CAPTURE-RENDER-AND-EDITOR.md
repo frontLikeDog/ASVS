@@ -1,121 +1,110 @@
 # 07 · 真实录屏、视频合成与编辑器设计
 
-> Draft v0.1｜视觉原则：真实 UI 展示功能，程序化动效提升表达，生成式视觉只作明确标识的辅助。
+> 状态：**当前实现基线**｜更新：2026-12-04｜基线提交：`main @ 1766fee`
+> 视觉原则：真实 UI 展示功能，程序化动效提升表达，生成式视觉只作明确标识的辅助。
 
-## 1. 三种视觉素材
+## 1. 视觉素材类型（已实现）
 
-1. **Real Demo**：Playwright 操作真实 staging 软件，录制浏览器画面；保留 trace、截图、步骤断言、环境版本。
-2. **Motion Graphics**：Remotion 生成品牌开场、标题、功能卡、流程图、数据可视化、CTA。
-3. **Generated Visual**：可选图像/视频模型生成抽象概念镜头；不得用于证明真实 UI 或真实效果。
+| 类型 | 实现 | 占位诚实性 |
+|---|---|---|
+| `real_demo` | `workers/browser-worker` 真录屏 → `Asset.media` 接回渲染 | 无真实文件时渲染 `MOCK` / `未接入真实录屏` 水印，**不可冒充** |
+| `motion_graphics` | Remotion 组件（`libs/render/src/scenes`） | 纯数据驱动 |
+| `title` / `cta` | Remotion 组件，读取 BrandKit | 纯数据驱动 |
+| `generated_visual` | 组件存在，无生成式供应商 | 占位标注 |
 
-镜头 IR 显式标记视觉来源；审核界面可以追溯原始素材。
+镜头 IR 显式标记视觉来源（`sceneVisualSchema` 判别联合）；审核页可追溯原始素材。
 
-## 2. 自动录屏流水线
+## 2. 自动录屏流水线（已实现）
 
 ```text
-DemoPlan approved
-  → allocate isolated browser + test account
-  → verify allowlisted origin + environment version
-  → reset fixture / seed demo data
-  → execute steps with deterministic locators
-  → assert expected UI state
-  → record video + screenshots + trace
-  → upload immutable artifacts + hashes
-  → redact / inspect sensitive content
-  → return CaptureReceipt
+Gate 2 批准（digest 绑定）
+  → CaptureProcessExecutor spawn browser-worker（独立进程，shell:false）
+  → worker 复算 planDigest，不符则不启动 Chromium
+  → 校验 allowlist origin（导航前 + 网络路由双层）
+  → reset fixture（清 storage / 固定时钟 / 重载）
+  → 执行步骤：语义 selector，基于 UI 状态等待，非固定 sleep
+  → 全部断言通过才写 CaptureReceipt；失败写 report + PNG + trace + raw WebM
+  → 回填 Asset.media，进入 qa_capture（AC-07 隐私扫描）
 ```
 
-**稳定性规则**：优先 role/label/test-id 定位，避免脆弱 CSS nth-child；所有等待基于 UI 状态而非固定 sleep；每步设置超时；失败保存 screenshot/trace；演示数据需可重置；测试账号不可与生产账号混用。
+固定环境：1920×1080、DPR 1、`zh-CN`、`Asia/Shanghai`、dark、固定时钟。录屏对象当前是 web-studio 自身（production build + `vite preview`）；接真实 staging 是下一迭代 P1-1（docs/09 §3）。
 
-录屏可能受到浏览器窗口尺寸、DPI、字体、动画时序影响。固定 viewport、设备缩放、时区、语言、字体包和动画策略。录制素材必须有实际成功的 assertions，不能只根据脚本结束码认定成功。
+## 3. DemoPlan 实际语法
 
-## 3. DemoPlan 示例
+计划是 YAML/JSON 数据，不是脚本。动作只有 7 种：
 
 ```yaml
-schemaVersion: '1'
-environment: staging
-allowedOrigins:
-  - https://staging.example.invalid
-resetStrategy: fixture
+# 结构与 workers/browser-worker/plans/web-studio-tour.yaml 一致
 steps:
-  - action: navigate
-    target: /projects/demo
-  - action: assert
-    target: 'role=heading,name=Demo Project'
-  - action: click
-    target: 'role=button,name=Create Task'
-  - action: fill
-    target: 'testid=task-title'
-    valueRef: fixture.taskTitle
-  - action: click
-    target: 'role=button,name=Start'
-  - action: assert
-    target: 'testid=task-status-running'
-  - action: capture
-    target: 'scene-parallel-tasks'
+  - id: open-library
+    action: click                     # navigate|click|fill|press|wait_for|assert|capture
+    target: 'role=link,name="视频工程"'  # 语义前缀：role|label|heading|testid|text
+    timeoutMs: 15000
+    dwellMs: 0
+  - id: url-matches
+    action: assert
+    assertion: { kind: 'url', expected: '/videos', match: 'contains' }
 ```
 
-以上为**演示语法草案**，执行器需要实现安全的 selector 解析器；不是可直接运行的 Playwright 代码。`example.invalid` 是占位域名。
+自定义计划（`custom` 模板）只接受同一 DSL 的步骤数组，仍禁止脚本/CSS/XPath/nth/JS。该模板仅通过 API 的 `customSteps` 创建（`pnpm gate2:verify` / `pnpm qa:verify` 使用）；Web UI 没有步骤编辑器，因此不在创建表单中提供此选项。计划修改使审批摘要失效，必须重新审批。
 
-## 4. Remotion 合成设计
+## 4. Remotion 合成（已实现）
 
-- `Composition` 接收 `StoryboardV1`、BrandKit、Assets、Narration、RenderProfile。
-- 每个 Scene 独立组件，输入纯数据；禁止在 React render 中进行网络请求、随机外部副作用。
-- 时间线统一帧数，`fps` 与总时长冻结；字幕基于词/句级时间戳映射到帧。
-- 视觉模板版本化，保持预览和服务端渲染一致。
-- 导出 manifest 包含 compositionId、sceneDigests、assetHashes、renderProfile、rendererVersion。
+- `Composition` 只读冻结的 `RenderInputV1`（`StoryboardV1` + 引用素材 + `RenderProfile`）。
+- `libs/render` 内无网络、无 `Date.now()`、无随机、无外部字体加载；尺寸由 `u(n)=n%×1920` 推导。
+- 时间线以 `durationFrames` 为权威；`calculateStoryboardMetadata` 是纯函数并有单测。
+- manifest 含 `compositionId`、逐场景 digest、`assetHashes`、`renderProfile`、`rendererVersion`。
+- 渲染 worker 用 ffprobe + 全片解码校验，失败非 0 退出。
 
-## 5. 编辑器 MVP
+## 5. 编辑器（已实现范围）
 
-**布局**：左侧分镜列表/素材；中间视频预览；右侧 Scene 属性；下方简化时间线。首版支持分镜顺序、时长、旁白、字幕、画面类型、素材替换、裁切/聚焦、模板和转场；不做无限轨道的通用 NLE。
+**布局**：左侧分镜列表、中间预览、右侧属性、下方时间线。已支持：镜头排序（拖拽/键盘）、字幕与时长编辑、画幅与模板切换、撤销/重做、快捷键、自动保存、播放头与时间轴定位、`requestAnimationFrame` 时间驱动预览（无真实解码）。
 
-**交互**：
-
-- 点击镜头查看 Claim、Evidence、DemoPlan、素材来源。
-- 修改文案时提示 TTS 失效，但不自动重录画面。
-- 修改 UI 录屏计划时仅重录相关 Scene。
-- 支持 Undo/Redo（前端命令日志）和持久化 Scene Revision。
-- 编辑前显示影响分析：“将重新生成配音和镜头 3，其他镜头复用”。
+**未实现**：多轨时间线、转场编辑、裁切/聚焦、局部重渲染（AC-05 未验收）、代理素材降级预览、编辑前影响分析弹窗。修改文案时**不会**自动重录或重合成任何镜头——每次生产都全片渲染。
 
 ## 6. 渲染策略
 
-1. 编辑时使用低分辨率代理素材/预览。
-2. 需要更新的 Scene 独立渲染为中间片段（保证音视频参数一致）。
-3. 未变化的片段复用缓存。
-4. 最终通过 FFmpeg 拼接/编码/混音，或由 Remotion 完整渲染（两种路径必须做画面与时间轴一致性测试）。
-5. 对 16:9、9:16、1:1 分别定义 layout；竖屏不是简单裁切横屏。
+**当前**：每次全片渲染（Remotion `renderMedia`），无片段复用、无转场、无局部重渲染。`Scene.revision` 与逐场景 digest 已具备，但尚未用于增量渲染。
 
-**重要**：局部片段拼接会涉及转场跨镜头、音频连续性、字幕跨边界、编解码关键帧。首版可先实现全片渲染正确性，再通过基准验证逐步引入局部渲染；不能先承诺无损拼接。
+**未来（5F，有 P1 证据后再排）**：局部片段拼接涉及转场跨镜头、音频连续性、字幕跨边界、关键帧，必须先做基准再承诺（本文件历史明确要求：不能先承诺无损拼接）。竖屏/方形是独立布局，不是裁切。
 
-## 7. 音频与字幕
+## 7. 音频与字幕（已实现）
 
-TTS 供应商通过 `SpeechPort` 抽象；保存音频 hash、语音 ID、语言、许可信息。支持用户修改发音、停顿和语速。字幕生成 SRT/VTT，并进行时间轴与画面一致性校验。背景音乐必须有明确可商用授权，记录来源和许可范围。
+- `SpeechPort`：`openai_compatible` / `deterministic_test` / `unconfigured`；未配置 fail-closed（503）。
+- 旁白归一化为 48 kHz 单声道 WAV；按镜头合成，内容寻址缓存（同一文本不重复计费）。
+- 旁白超长：`extend_scene` 延展镜头或 `fail_on_overflow` 明确报错，写入 `timingAdjustments`。
+- SRT 由冻结帧时间轴生成，服务端用独立解析器校验序号、单调、无重叠、不越界。
+- 无 BGM、无 ducking、无词级卡拉 OK 字幕、无多语言。
+- `deterministic_test` 音色永远 `synthetic: true`，UI 标注「测试合成音轨 · 非真人配音」。
 
-## 8. 输出配置
+## 8. 输出配置（已实现）
 
-| Profile | 比例 | 常见用途 | 要点 |
-|---|---|---|---|
-| Landscape | 16:9 | 官网、演示、长视频 | 保留完整 UI |
-| Portrait | 9:16 | 短视频平台 | 焦点跟随、重新排版 |
-| Square | 1:1 | 社交媒体 | 标题安全区、主体居中 |
+| Profile | 状态 |
+|---|---|
+| 16:9（1920×1080, h264 crf 18） | **唯一支持**；`RenderProfile` 可调但必须保持 16:9 |
+| 9:16 / 1:1 | UI 可选，服务端与渲染层 fail-closed（400 `aspect_not_supported`）；生产页在启动前按 `video.brief.aspect` 预判并禁用按钮，需独立布局 |
 
-实际编码参数（分辨率、码率、FPS、音频采样率）应根据目标平台与成本测试确定，写入 RenderProfile，不硬编码在业务逻辑中。
+含旁白时编码 H.264 + AAC 48 kHz；无旁白时明确标注无音轨。
 
-## 9. 质量门禁
+## 9. 质量门禁（5D 已实现，确定性规则）
 
-**技术 QA**：文件存在、可解码、非黑屏/静帧异常、分辨率、时长、音频峰值、字幕时间轴、音画同步。  
-**事实 QA**：Claim 证据完整、演示 assertions 通过、录屏来源可追溯。  
-**隐私 QA**：检测可能出现的邮箱、token、客户信息，必要时人工复核。  
-**内容 QA**：错字、配音读音、画面节奏、品牌一致性、CTA。
+**技术 QA**：ffprobe 解码、黑屏（`blackdetect`）、静帧（`freezedetect`）、响度（`volumedetect`）、字幕时间轴。  
+**事实 QA**：Claim 资格（与编译器同一函数）、录屏溯源（`fact.capture_provenance`）、断言回执。  
+**隐私 QA**：9 条规则（邮箱 / Token / 密钥 / 私钥 / 证件号等，含 Luhn 与校验位），扫描录屏帧、成片帧、截图 PNG 文本块、trace、SRT、镜头文案与计划值；命中即阻断，报告只出现掩码与 SHA256。  
+**内容 QA**：禁用词、旁白与字幕一致、合成音色提示、品牌套件。
 
-不能仅用一个 LLM 评分替代这些检查。
+两个门禁：`qa_capture`（TTS/渲染前）与 `qa_final`（登记产物前）。**没有任何 LLM 评分参与门禁。**
 
 ## 10. Fixture 与黄金样片
 
-维护至少 3 套测试场景：登录后创建任务、并行任务状态展示、表格筛选/导出。每套 fixture 有稳定页面、测试数据、预期 assertions、参考截图、30 秒黄金样片；允许像素差异但应比较结构化指标与人工审核结果。
+- `workers/render-worker/fixtures/golden-30s.json`：6 场景 / 900 帧 / 30 秒静态样片。
+- `workers/browser-worker/plans/web-studio-tour.yaml`：20 步（11 断言 + 9 交互）真录屏。
+- 5C 规则模板四个：`web_studio_tour` / `web_studio_knowledge_claim` / `web_studio_route_focus` / `custom`。
+- 尚无视觉回归 / 截图对比测试；这是已知缺口。
 
 ## 11. 成本与性能
 
-记录每次录屏的浏览器启动时间、步骤耗时、失败率；渲染的 CPU/RSS/GPU、帧率、输出大小；TTS 与生成式素材费用。使用缓存、并发上限、任务优先级、超时和预算阻断，避免失控重试。
+**已记录**：冷/热索引基准（37.9 s → 1.7 s）；`orchestration:verify` 缓存后 13.9 s；`export:verify` 全流程 61.3 s；`gate2:verify` 74.7 s。
+**未建立基线**：单条成片的渲染耗时分布、成功率、真实 TTS / LLM 单条成本（AI 导演 `costStatus=unknown`）。P1-3 负责采集（docs/09 §3）。
 
-**关联文档**：02、03、05、06、08。
+**关联文档**：02、03、05、06、08、09。

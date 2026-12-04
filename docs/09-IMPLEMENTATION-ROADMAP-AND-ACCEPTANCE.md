@@ -1,133 +1,92 @@
-# 09 · 实施路线、任务拆分、验收与首个迭代
+# 09 · 实施路线、验收标准与下一迭代
 
-> Draft v0.1｜用于新工作区启动。阶段时间是**估算**，不是承诺；以真实证据推进 Gate。
+> 状态：**当前基线**｜更新：2026-12-04｜基线提交：`main @ 1766fee`（PR #12，Step 5E 合并后）
+> 本文取代已删除的 `docs/10` 旧排期与旧 `docs/09` 草稿。阶段时间是**估算**，不是承诺；以真实证据推进 Gate。
+> 已执行切片的验收记录在 [docs/11](11-RENDER-SLICE.md) – [docs/17](17-AI-DIRECTOR-SLICE.md)，本文不重复粘贴命令输出。
 
-## 1. 总体路线
+---
 
-| 阶段 | 估算 | 核心交付 | Exit Gate |
+## 1. 已完成（全部合并到 `main`，CI 绿）
+
+| 阶段 | 交付 | 验收证据 |
+|---|---|---|
+| Step 0 工程护栏 | Nx affected CI、boundary guard、平板视口 | PR #1 起全部在 GitHub Actions 跑通 |
+| Step 1 渲染 | Remotion → 30 秒 MP4 + SHA256/ffprobe 回执 | [docs/11](11-RENDER-SLICE.md)，`pnpm verify:render` |
+| Step 2 录屏 | 已批准 DemoPlan → Playwright 真录屏 → 回执 | [docs/12](12-CAPTURE-SLICE.md)，11/11 断言、3/3 重复、`pnpm verify:capture` |
+| Step 3 后端 | Fastify + SQLite 工作区同步、`libs/ports` 抽象 | [ADR-001](adr/ADR-001-api-framework-fastify.md)、[ADR-008](adr/ADR-008-sqlite-workspace-storage.md) |
+| Step 4A–4D 知识源 | 只读 GitHub App、增量索引（21× 加速）、PR 发现、Web 闭环 | `pnpm github:verify` / `index:benchmark` / `discovery:verify` |
+| Step 5A 编排 | SQLite 队列 + 子进程 worker，SIGKILL 可恢复 | [docs/13](13-ORCHESTRATION-SLICE.md)，`orchestration:verify` 23/23 |
+| Step 5B 配音交付 | AAC 旁白 + SRT + Gate 3 交付包 | [docs/14](14-AUDIO-EXPORT-SLICE.md)，`export:verify` 20/20 |
+| Step 5C Gate 2 | 规则 Demo Planner → 审批 → 真录屏回填 | [docs/15](15-CAPTURE-GATE2-SLICE.md)，`gate2:verify` 19/19 |
+| Step 5D 独立 QA | 11 步 DAG、AC-07 隐私阻断、双门禁 | [docs/16](16-QA-PRIVACY-GATE-SLICE.md)，`qa:verify` 16/18（2 项需 Tesseract） |
+| Step 5E AI 导演 | 服务端 LLM 只提案、编译器定案、注入红队 | [docs/17](17-AI-DIRECTOR-SLICE.md)，`director:verify` 17/17 |
+
+**当前全量**（2026-12-04 本机 `vitest run` 真实执行）：**81 个测试文件 / 864 用例全绿**，耗时约 16 秒。
+
+**当前能力边界**（详见 README §6）：真实 GitHub 只读 → Claim 核验 → AI 导演 → Gate 2 → 真实录屏 → 双 QA → 带旁白 MP4 + SRT 交付包，全链路可验收。仍为模拟：浏览器内 DAG、Web 内 MP4 导出、上传/对象存储/CDN、登录/多租户。
+
+---
+
+## 2. 未验证的核心假设（下一迭代的唯一理由）
+
+技术假设 H1（渲染）、H2（录屏）、H3（后端）均已有证据。**没有证据的是产品假设本身**：
+
+| # | 假设 | 状态 | 失败后果 |
 |---|---|---|---|
-| P0 技术切片 | 1–2 周 | Nx、演示 fixture、录屏、Remotion、MP4 | 真实 30 秒视频 + 回执 |
-| P1 MVP | 3–6 周 | GitHub PR → Claim → Demo → 视频 | 真实 PR 完整闭环 |
-| P2 Studio | 4–8 周 | 分镜编辑、品牌、多语言、多比例 | 三类视频稳定可做 |
-| P3 Factory | 6–10 周 | Release 触发、批量草稿、协作 | 一次发布多渠道草稿 |
-| P4 Enterprise | 持续 | ATVG2、私有执行、桌面录屏 | 独立验证的企业集成 |
+| H4 | 真实 PR/功能能产出「值得看」的视频，人工介入可接受 | **零证据**：所有样片都是 web-studio 自身 | 产品价值不成立，功能继续堆只是放大未验证方向 |
+| H5 | 目标用户需要「持续更新视频」而非「漂亮宣传片」 | **零证据**（docs/01 §10 未决） | 索引投入方向错误 |
+| H6 | 真实成本/耗时可支撑定价 | **零证据**：TTS 只验过测试音色；AI 导演成本 `unknown`；渲染无成功率基线 | 无法定价、无法承诺 SLA |
 
-工期取决于团队人数、演示环境稳定性、视频质量要求、外部服务授权及基础设施现状。
+---
 
-## 2. P0 详细拆分
+## 3. 下一迭代（P1 端到端试点 + 基线）
 
-### WP-00 工程骨架
+**Exit Gate**：选 3 个真实 PR（用户功能 / UI 改动 / 内部重构），系统正确筛选候选；对至少 1 个真实功能完成录屏、合成、审核、导出；记录总耗时、人工介入分钟数、失败次数、TTS/LLM 成本。产出一份 `docs/18` 试点验收记录。
 
-**目标**：Nx + pnpm Workspace，web/api/worker/contracts/domain 初始项目、lint/typecheck/test/build、CI、Docker Compose 开发依赖。  
-**验收**：`nx graph` 正常；模块边界测试有效；Windows 与 Codespaces 都能按 README 启动；不存在真实密钥。
+### 工作项
 
-### WP-01 视频 IR 与固定样片
-
-**目标**：实现 `StoryboardV1`、`VideoSceneV1` 的 Zod Schema、Remotion Composition、30 秒静态 fixture 视频。  
-**验收**：固定输入产生可播放 MP4；记录 SHA256、时长、分辨率；Schema 非法输入被拒绝。
-
-### WP-02 真实演示录屏
-
-**目标**：本地 fixture Web App + Playwright Browser Worker，按批准 DemoPlan 录制真实操作。  
-**验收**：断言通过、视频与 trace 存储、失败截图、超时/重试、账号和域名隔离。
-
-### WP-03 生产编排与证据
-
-**目标**：任务队列、状态机、ArtifactReceipt、Production Monitor 最小页面。  
-**验收**：任务重复投递幂等；Worker 崩溃可恢复/明确失败；UI 可见执行进度和错误。
-
-### WP-04 第一条端到端视频
-
-**目标**：把真实录屏、标题动效、TTS、字幕合成为 30 秒视频。  
-**验收**：可播放、音画正常、字幕同步、每个镜头有素材来源；人工批准后导出。
-
-## 3. P1 详细拆分
-
-- WP-10 GitHub 只读连接、授权与撤销。
-- WP-11 PR/Diff/Release 增量分析、source digest、KnowledgeSnapshot。
-- WP-12 Feature/Claim/Evidence 审核页面。
-- WP-13 AI Director：Brief → Claim → Storyboard（Schema 严格校验）。
-- WP-14 Demo Planner 与 Gate 2 批准流程。
-- WP-15 Scene 编辑、局部失效标记、Render Profile。
-- WP-16 独立 QA：技术检查、Claim 证据、隐私审核。
-- WP-17 导出 MP4/SRT/manifest 与失败恢复。
-
-**P1 端到端验收**：选择 3 个真实 PR（用户功能、UI 改动、内部重构），系统正确筛选视频候选；对至少一个真实功能完成录屏、视频合成和审核；记录总耗时、人工介入、失败次数、成本。
-
-## 4. 关键技术验证矩阵
-
-| 验证 | 方法 | 必须保存的证据 |
+| ID | 任务 | 验收 |
 |---|---|---|
-| GitHub 读取 | 真实只读权限测试 | 权限范围、请求日志摘要 |
-| 索引性能 | 冷/热/增量基准 | 仓库规模、硬件、耗时、RSS |
-| 录屏稳定 | 同一 DemoPlan 重复执行 | 通过率、trace、失败截图 |
-| 视频正确 | ffprobe + 播放测试 | 编码、时长、分辨率、hash |
-| 恢复能力 | 强制 kill Worker | checkpoint、重试回执 |
-| Claim 真实性 | 人工复核 + 测试证据 | Claim/Evidence 映射 |
-| 安全边界 | 注入/SSRF/越权测试 | 阻断结果与审计记录 |
-| ATVG2 解耦 | 关闭 ATVG2 运行 MVP | 独立运行报告 |
+| P1-1 | **真实 staging 接入**：把一个可重置的外部 staging 写入 `Feature.demoRoute`；录屏白名单加入其 origin | 录屏对象不再是 web-studio 自身；`verify:capture` 对新 origin 通过 |
+| P1-2 | **真实 TTS 验收**：配置 `openai_compatible` 音色跑通 `export:verify` | 成片含真实旁白；`synthetic:false`；记录单价与耗时 |
+| P1-3 | **基线与成本**：采集渲染成功率 / 耗时 / LLM 与 TTS 单条成本 | 填入 docs/18，替换 README 缺口 #14/#20 的 `unknown` |
+| P1-4 | **3 个真实 PR 试点** | 分类正确（AC-02）；1 条完整成片；人工介入记录 |
+| P1-5 | **S4-5 用户验证**：5–8 位目标用户可用性测试 | 结论写入 docs/18，决定后续投索引还是投录屏 |
 
-## 5. Definition of Done（每个 WP 必须满足）
+### 明确不做
 
-- 需求、输入输出、边界与风险已说明；
-- 代码通过 lint/typecheck/test；
-- 至少一个真实执行的验收用例；
-- 失败路径与可观测性覆盖；
-- 无硬编码凭证、无跨 Nx 边界 import；
-- 产物有路径、hash、运行日志、退出码；
-- 文档同步更新；
-- 未完成事项明确标记，不得写成已交付。
+- 不新增产品功能、不开新切片（5F 局部重渲染等）直到 P1 Gate 结论出来。
+- 不做登录 / 多租户（ADR-006 未决，前置依赖未到）。
+- 不做对象存储 / CDN / 自动发布（ADR-003 未决）。
 
-## 6. Coding Agent 协作协议
+---
 
-在开始任何 WP 前，Agent 必须提交：
+## 4. 债务清单（P1 之前或并行的小修）
 
-```text
-目标（产品语言）：
-当前代码与事实：
-计划修改的 Nx projects：
-计划文件与接口：
-不会修改的范围：
-风险与待确认问题：
-验收命令与证据：
-```
-
-获得批准后再改动。执行完必须报告“已验证/未验证”边界、真实命令与退出码。不得因实现困难而悄悄降低验收标准。架构变化需 ADR；禁止一次任务跨越多个无关工作包。
-
-## 7. 第一周执行顺序
-
-**Day 1**：确定 Node LTS、pnpm、Nx 固定版本；初始化 Monorepo；建立工程边界和 CI。  
-**Day 2**：contracts、domain-video、StoryboardV1、fixture 数据和单元测试。  
-**Day 3**：Remotion 固定视频模板、FFmpeg/ffprobe 校验。  
-**Day 4**：Playwright fixture app、DemoPlan、录屏和 trace。  
-**Day 5**：将录屏插入 Remotion，导出首个真实 30 秒视频。  
-**Day 6–7（缓冲）**：故障注入、资源基准、补齐文档与验收报告。
-
-这是一份建议顺序，实际按团队容量调整；不把“Day 5”视为保证交付日期。
-
-## 8. 第一条样片的具体选题
-
-优先选择一个**已部署到可重置 staging 环境、可通过 UI 复现**的功能。ATVG2 可作为试点，但必须先核实功能真实状态与测试账号；如环境不稳定，先使用专门 fixture app，不阻塞视频引擎的技术验证。
-
-建议 30 秒结构：0–5 秒问题；5–10 秒产品能力标题；10–24 秒真实 UI 操作；24–28 秒结果；28–30 秒 CTA。不要编造性能数字或客户收益。
-
-## 9. 第一阶段风险登记
-
-| 风险 | 信号 | 应对 |
+| # | 债务 | 状态 |
 |---|---|---|
-| 过早做完整编辑器 | P0 一直没有成片 | 先做固定模板 + Scene 编辑 |
-| 过早 Rust 化 | 索引尚无性能基准 | 先 Node + git/rg，再测量 |
-| 录屏不稳定 | locator/账号/环境经常失效 | fixture + reset + assertions |
-| Agent 失控 | 自行扩范围/改架构 | 先计划后执行 + 审批 |
-| 视频缺乏质感 | 只是屏幕拼接 | 投入品牌模板与节奏设计 |
-| 声称功能未上线 | PR 合并就宣传 | 发布证据 + Gate 1/3 |
-| ATVG2 强耦合 | 新产品无法独立启动 | Standalone adapter 强制测试 |
+| D-1 | Demo 弹窗低报真实能力（仍写「AI 本地规则」「录屏/配音/渲染不生成文件」） | **已修复**（2026-12-04）：改为服务端 11 步、Gate 2 录屏、真实 AI 导演与浏览器内模拟的分别标注 |
+| D-2 | README 边界表写「5 个编排步骤、真实录屏只能 CLI」 | **已修复**（2026-12-04）：README 全量按 11 步 / 864 用例 / 57 e2e 校正 |
+| D-3 | 「自定义计划」模板在创建表单可选但 UI 无步骤编辑器，提交必 400 | **已修复**（2026-12-04）：UI 不再提供无编辑器的选项；API 保留 `customSteps`（verify 脚本使用） |
+| D-4 | `Feature.demoRoute` 无编辑入口；真实推广默认 `'/'` | **已修复**（2026-12-04）：知识页可编辑演示路由，自动补前导 `/` |
+| D-5 | 9:16/1:1 可选但服务端 400，启动按钮不预判 | **已修复**（2026-12-04）：生产页按 `video.brief.aspect` 预判并禁用启动 |
+| D-6 | AC-05（单镜头改旁白不重录其他镜头）无验收测试 | 待 5F 或先写负向断言 |
+| D-7 | 移动端抽屉缺 `inert` / 焦点回收 | 待修（侧栏抽屉） |
+| D-8 | 面包屑显示 `vid_...` 而非视频标题 | 待修（分镜 / 编辑器页） |
+| D-9 | 首屏 230 kB gzip 仍含 mock-services / 种子数据 | 待修（需在 action 内按需导入） |
 
-## 10. 启动工作区的首条 Agent 指令
+---
 
-> 请先完整阅读 `docs/01` 到 `docs/09`，并检查当前目录。当前阶段只做 P0 的 WP-00 工程骨架。不要直接编写业务功能。先输出：①你对产品的理解；②拟采用的固定 Node/pnpm/Nx 版本及理由；③Nx 项目图与边界方案；④拟创建的目录与文件；⑤测试与验收命令；⑥风险和需要我批准的决策。等我确认后再实施。所有执行结果必须附真实命令、退出码和产物，不得把计划描述为已完成。
+## 5. 更远期（有 P1 证据后再排）
 
-## 11. 阶段评审模板
+- **5F 局部重渲染**（AC-05）：先按 docs/07 §6 做转场/音频连续性基准，不能先承诺无损拼接。
+- **多画幅**：竖屏是独立布局而非裁切（docs/07 §6）。
+- **鉴权 / 多租户 / 对象存储**：ADR-002/003/006 须先决。
+- **ATVG2 集成**：仅当 Standalone 模式稳定且真实集成测试可用（docs/08 §7）。
+
+---
+
+## 6. 评审记录模板（每个切片必须填写）
 
 ```text
 Stage / WP:
@@ -143,4 +102,18 @@ Decision: PASS / CONDITIONAL / FAIL
 Next approved WP:
 ```
 
-**关联文档**：01–08。
+未执行的测试不得写成通过；未生成的视频不得称为已生成。docs/11–17 的验收记录均按此模板出具。
+
+---
+
+## 7. 关联文档
+
+- [产品愿景](01-PRODUCT-VISION-AND-STRATEGY.md)：北极星指标、四个产品模式、待验证问题
+- [PRD](02-PRODUCT-REQUIREMENTS-PRD.md)：US-01 ~ US-08、AC-01 ~ AC-10
+- [架构](03-SYSTEM-ARCHITECTURE-AND-TECH-STACK.md)：模块化单体、Worker 模型、可靠性
+- [Nx 规范](04-NX-MONOREPO-ENGINEERING-STANDARDS.md)：目录、边界、CI 门槛、测试分层
+- [领域模型](05-DOMAIN-DATA-MODEL-AND-CONTRACTS.md)：实体、IR、协议
+- [Agent 工作流](06-AGENT-WORKFLOWS-AND-ORCHESTRATION.md)：六角色、三 Gate、可恢复执行
+- [录屏/渲染/编辑器](07-VIDEO-CAPTURE-RENDER-AND-EDITOR.md)：DemoPlan、合成、质量门禁
+- [安全与证据](08-SECURITY-EVIDENCE-AND-ATVG2-INTEGRATION.md)：威胁模型、隐私、ATVG2 边界
+- [docs/11](11-RENDER-SLICE.md) – [docs/17](17-AI-DIRECTOR-SLICE.md)：已执行切片的验收记录

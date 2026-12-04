@@ -1,7 +1,7 @@
 # 11 · 真实渲染切片（Step 1 验收记录）
 
 > 状态：**已执行**｜日期：2026-11-20｜分支：`perf/route-splitting-budget-e2e`
-> 对应计划：[docs/10 §5](10-NEXT-PHASE-PLAN.md)（S1-1 ~ S1-7）
+> 对应计划：[docs/09](09-IMPLEMENTATION-ROADMAP-AND-ACCEPTANCE.md)（Step 1）
 > 结论先说：固定输入已产出可播放的 30 秒 MP4，ffprobe、全片解码与 SHA256 回执一致；**Web UI 内的导出仍然是模拟**，本切片是独立 CLI worker。
 
 ---
